@@ -94,8 +94,9 @@ export function CapitalPanel({ mobile = false }: { mobile?: boolean }) {
         </div>
         <button
           onClick={() => dispatch({ type: 'CLOSE_CAPITAL_PANEL' })}
-          style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 20 }}
-        >✕</button>
+          aria-label={mobile ? '返回地圖' : '關閉都城'}
+          style={{ minHeight: mobile ? 44 : undefined, padding: mobile ? '6px 10px' : 0, background: 'none', border: 'none', color: '#d7c299', cursor: 'pointer', fontSize: mobile ? 15 : 20, fontFamily: "'Noto Sans TC', sans-serif" }}
+        >{mobile ? '← 返回地圖' : '✕'}</button>
       </div>
 
       {mobile ? (
@@ -134,9 +135,9 @@ export function CapitalPanel({ mobile = false }: { mobile?: boolean }) {
       {/* Jifu Tab */}
       {state.capitalPanelTab === 'jifu' && <JifuTab factionId={playerFactionId} mobile={mobile} />}
       {/* Policy Tab */}
-      {state.capitalPanelTab === 'policy' && <PolicyTab factionId={playerFactionId} />}
+      {state.capitalPanelTab === 'policy' && <PolicyTab factionId={playerFactionId} mobile={mobile} />}
       {/* Royal Tab */}
-      {state.capitalPanelTab === 'royal' && <RoyalTab factionId={playerFactionId} />}
+      {state.capitalPanelTab === 'royal' && <RoyalTab factionId={playerFactionId} mobile={mobile} />}
       {mobile && (
         <nav className="mobile-capital-tabbar" aria-label="都城分頁">
           <button className={state.capitalPanelTab === 'court' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'court' })}>朝堂</button>
@@ -178,6 +179,12 @@ function MobileRiskConfirm({ title, condition, cost, consequence, confirmLabel, 
       </section>
     </div>
   );
+}
+
+function MobileActionSteps({ label, steps, activeStep, onSelect }: { label: string; steps: [string, string, string]; activeStep: number; onSelect: (step: number) => void }) {
+  return <div className="mobile-action-steps" aria-label={label}>
+    {steps.map((step, index) => <button key={step} className={activeStep === index + 1 ? 'is-active' : undefined} onClick={() => onSelect(index + 1)}><b>{index + 1}</b><span>{step}</span></button>)}
+  </div>;
 }
 
 // ============ 稷府：列國國情與共用外交入口 ============
@@ -363,9 +370,11 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
       ? `第${nextGuestSlot}席：完成${guestPolicyRequirement}項政策（目前${completedPolicyCount}項）`
       : `第${nextGuestSlot}席：消耗糧草${guestFoodCost.toLocaleString()}（現有${Math.floor(state.factions[factionId]?.food || 0).toLocaleString()}）`;
   const [riskConfirm, setRiskConfirm] = useState<null | { type: 'guest' } | { type: 'expel'; talentId: string; talentName: string }>(null);
+  const [mobileCourtStep, setMobileCourtStep] = useState(1);
 
   return (
     <div>
+      {mobile && <><MobileActionSteps label="朝堂手機操作步驟" steps={['選擇名冊', '選定對象', '確認執行']} activeStep={mobileCourtStep} onSelect={setMobileCourtStep} /><div className="mobile-subflow">目前：<b>第 {mobileCourtStep} 步</b>　{mobileCourtStep === 1 ? '先從朝臣、禮賢館或將領中選擇名冊。' : mobileCourtStep === 2 ? '檢視任命、任將領或驅逐的對象與條件。' : '重大調整會開啟確認卡，確認後才套用既有規則。'}</div></>}
       <div style={{ color: '#8a8070', fontSize: 12, marginBottom: 10, lineHeight: 1.55 }}>
         學府接納的人才先編入<strong style={{ color: '#c4a35a' }}>禮賢館</strong>；唯有補入朝堂官職者才取得朝臣身分。朝臣可兼任將領，但每個官職皆受既定席次限制。
       </div>
@@ -378,7 +387,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
           <strong style={{ color: '#91c7e8' }}>客卿席位 {guestOfficerSlots}/{MAX_GUEST_OFFICER_SLOTS}</strong>
           <div style={{ marginTop: 3, color: '#9baebd' }}>不變更既有官職結構；解鎖後可額外任命朝臣。{guestRequirementText}</div>
         </div>
-        <button onClick={() => mobile ? setRiskConfirm({ type: 'guest' }) : dispatch({ type: 'UNLOCK_GUEST_OFFICER', factionId })} disabled={!canUnlockGuestOfficer} style={{ ...actionButtonStyle, flexShrink: 0, opacity: canUnlockGuestOfficer ? 1 : .48, cursor: canUnlockGuestOfficer ? 'pointer' : 'not-allowed', borderColor: '#6287a5', color: '#c9e7fa' }}>解鎖客卿</button>
+        <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'guest' }); } else dispatch({ type: 'UNLOCK_GUEST_OFFICER', factionId }); }} disabled={!canUnlockGuestOfficer} style={{ ...actionButtonStyle, flexShrink: 0, opacity: canUnlockGuestOfficer ? 1 : .48, cursor: canUnlockGuestOfficer ? 'pointer' : 'not-allowed', borderColor: '#6287a5', color: '#c9e7fa' }}>解鎖客卿</button>
       </div>
       {riskConfirm?.type === 'guest' && <MobileRiskConfirm
         title={`解鎖第 ${nextGuestSlot} 席客卿`}
@@ -400,7 +409,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
       />}
       <div style={{ display: 'flex', gap: 6, marginBottom: 12, borderBottom: '1px solid #514a5f', paddingBottom: 8 }}>
         {roleTabs.map(tab => (
-          <button key={tab.id} onClick={() => setCourtSubtab(tab.id)} style={{
+          <button key={tab.id} onClick={() => { setCourtSubtab(tab.id); if (mobile) setMobileCourtStep(2); }} style={{
             padding: '5px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12,
             border: `1px solid ${courtSubtab === tab.id ? '#c4a35a' : '#4a4557'}`,
             background: courtSubtab === tab.id ? '#4a3a1c' : '#24202e',
@@ -440,7 +449,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
             <TalentProfile talent={talent} fallbackName={assignment.talentId} />
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {!generalAssignments.some(general => general.talentId === assignment.talentId) && <button onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={actionButtonStyle}>任將領</button>}
-              {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => mobile ? setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }) : dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId })} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
+              {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }); } else dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId }); }} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
             </div>
           </div>;
         })}
@@ -1234,11 +1243,13 @@ export function PolicyDetailDialog({
 }
 
 // ============ Policy Tab (政策律令) ============
-function PolicyTab({ factionId }: { factionId: string }) {
+function PolicyTab({ factionId, mobile = false }: { factionId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraTalents = getEraTalents(state.era);
   const [selectedMinisterForPolicy, setSelectedMinisterForPolicy] = useState<string | null>(null);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
+  const [mobilePolicyStep, setMobilePolicyStep] = useState(1);
+  const [showPolicyConfirm, setShowPolicyConfirm] = useState(false);
   const playerFaction = state.factions[factionId];
   if (!playerFaction) return null;
 
@@ -1306,6 +1317,7 @@ function PolicyTab({ factionId }: { factionId: string }) {
           onClick={() => {
             setSelectedPolicyId(policy.id);
             setSelectedMinisterForPolicy(null);
+            if (mobile) setMobilePolicyStep(2);
           }}
           title="點擊查看政策詳情"
         >
@@ -1344,6 +1356,7 @@ function PolicyTab({ factionId }: { factionId: string }) {
 
   return (
     <div>
+      {mobile && <><MobileActionSteps label="政策手機操作步驟" steps={['選擇政策', '檢視詳情', '指派施行']} activeStep={mobilePolicyStep} onSelect={setMobilePolicyStep} /><div className="mobile-subflow">目前：<b>第 {mobilePolicyStep} 步</b>　{mobilePolicyStep === 1 ? '從政策樹選擇目標。' : mobilePolicyStep === 2 ? '確認效果、前置與成本。' : '選擇符合條件的朝臣，再確認施行。'}</div></>}
       <div style={{ color: '#c4a35a', fontSize: 14, marginBottom: 12, textAlign: 'center' }}>
         政策律令 · 每級成本遞增（5000/10000/15000糧），耗時半年執行
       </div>
@@ -1379,21 +1392,31 @@ function PolicyTab({ factionId }: { factionId: string }) {
         ministers={eligibleSelectedMinisters}
         busyMinisterIds={eligibleSelectedMinisters.filter((talent) => state.talentAssignments[talent.id]).map((talent) => talent.id)}
         selectedMinisterId={selectedMinisterForPolicy}
-        onSelectMinister={setSelectedMinisterForPolicy}
+        onSelectMinister={(ministerId) => { setSelectedMinisterForPolicy(ministerId); if (ministerId && mobile) setMobilePolicyStep(3); }}
         onClose={() => setSelectedPolicyId(null)}
         onStart={() => {
           if (!selectedMinisterForPolicy) return;
+          if (mobile) { setShowPolicyConfirm(true); return; }
           dispatch({ type: 'START_POLICY', policyId: selectedPolicy.id, ministerId: selectedMinisterForPolicy });
           setSelectedMinisterForPolicy(null);
           setSelectedPolicyId(null);
         }}
+      />}
+      {mobile && selectedPolicy && selectedMinisterForPolicy && showPolicyConfirm && <MobileRiskConfirm
+        title={`確認施行「${selectedPolicy.name}」`}
+        condition={`已選定符合「${selectedPolicy.requiredAttr}」條件的任官朝臣，且前置政策與糧草均符合規則。`}
+        cost={`消耗 ${selectedPolicy.cost.toLocaleString()} 糧草，執行約 ${Math.round(selectedPolicy.duration / 30)} 個月。`}
+        consequence="施政期間該朝臣不可處理其他任務；完成後將套用此政策的既有效果。"
+        confirmLabel="確認施行"
+        onCancel={() => setShowPolicyConfirm(false)}
+        onConfirm={() => { dispatch({ type: 'START_POLICY', policyId: selectedPolicy.id, ministerId: selectedMinisterForPolicy }); setShowPolicyConfirm(false); setMobilePolicyStep(1); setSelectedMinisterForPolicy(null); setSelectedPolicyId(null); }}
       />}
     </div>
   );
 }
 
 // ============ Royal Tab (宗府) ============
-function RoyalTab({ factionId }: { factionId: string }) {
+function RoyalTab({ factionId, mobile = false }: { factionId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraFactions = getEraConfig(state.era).factions;
   const faction = state.factions[factionId];
@@ -1402,6 +1425,8 @@ function RoyalTab({ factionId }: { factionId: string }) {
   const factionConfig = eraFactions[factionId];
   const canSearch = rf.monthsSinceLastSearch >= 1 && rf.consorts.length < 3 && !rf.pendingConsort;
   const canMarry = Boolean(rf.pendingConsort) && rf.consorts.length < 3;
+  const [mobileRoyalStep, setMobileRoyalStep] = useState(rf.pendingConsort ? 2 : 1);
+  const [showMarriageConfirm, setShowMarriageConfirm] = useState(false);
   const sectionStyle: React.CSSProperties = {
     background: 'rgba(30,25,20,0.6)',
     border: '1px solid #c4a35a44',
@@ -1428,6 +1453,7 @@ function RoyalTab({ factionId }: { factionId: string }) {
   };
   return (
     <div style={{ color: '#e8d5b7' }}>
+      {mobile && <><MobileActionSteps label="宗府手機操作步驟" steps={['檢視宗室', '尋訪人選', '完成任命']} activeStep={mobileRoyalStep} onSelect={setMobileRoyalStep} /><div className="mobile-subflow">目前：<b>第 {mobileRoyalStep} 步</b>　{mobileRoyalStep === 1 ? '檢視君主、子嗣與妃嬪狀態。' : mobileRoyalStep === 2 ? '進行尋訪並閱讀結果。' : '確認人選後完成迎娶或任命。'}</div></>}
       {/* 君主資訊 */}
       <div style={sectionStyle}>
         <div style={labelStyle}>君主資訊</div>
@@ -1451,7 +1477,7 @@ function RoyalTab({ factionId }: { factionId: string }) {
         </div>
         <button
           style={btnStyle}
-          onClick={() => canSearch && dispatch({ type: 'SEARCH_CONSORT', factionId })}
+          onClick={() => { if (canSearch) { if (mobile) setMobileRoyalStep(2); dispatch({ type: 'SEARCH_CONSORT', factionId }); } }}
           disabled={!canSearch}
         >
           {rf.pendingConsort ? '已尋獲佳人' : '尋訪'}
@@ -1488,7 +1514,7 @@ function RoyalTab({ factionId }: { factionId: string }) {
                   cursor: canMarry ? 'pointer' : 'not-allowed',
                 }}
                 disabled={!canMarry}
-                onClick={() => canMarry && dispatch({ type: 'MARRY_CONSORT', factionId })}
+                onClick={() => { if (!canMarry) return; if (mobile) { setMobileRoyalStep(3); setShowMarriageConfirm(true); } else dispatch({ type: 'MARRY_CONSORT', factionId }); }}
               >
                 迎娶為{rf.consorts.some((consort) => consort.role === 'empress') ? '妃嬪' : '皇后'}
               </button>
@@ -1564,6 +1590,15 @@ function RoyalTab({ factionId }: { factionId: string }) {
           </div>
         )}
       </div>
+      {mobile && rf.pendingConsort && showMarriageConfirm && <MobileRiskConfirm
+        title={`確認迎娶「${rf.pendingConsort.name}」`}
+        condition="尋訪已成功、待迎娶人選尚在，且妃嬪席位未滿。"
+        cost="無直接糧草成本。"
+        consequence={`將迎娶為${rf.consorts.some((consort) => consort.role === 'empress') ? '妃嬪' : '皇后'}，並更新宗室狀態。`}
+        confirmLabel="確認迎娶"
+        onCancel={() => setShowMarriageConfirm(false)}
+        onConfirm={() => { dispatch({ type: 'MARRY_CONSORT', factionId }); setShowMarriageConfirm(false); }}
+      />}
     </div>
   );
 }

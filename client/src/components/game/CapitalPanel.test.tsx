@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { FACTIONS, POLICY_TREES, TALENTS } from '../../../../shared/gameData';
@@ -150,8 +150,93 @@ describe('CapitalPanel 行動端重大決策確認', () => {
 
     fireEvent.click(screen.getByText('禮賢館（1）'));
     fireEvent.click(screen.getByText('驅逐'));
+    expect(screen.getByLabelText('朝堂手機操作步驟').parentElement?.textContent).toContain('目前：第 3 步');
     expect(screen.getByText(new RegExp(`驅逐「${talent.name}」`))).toBeTruthy();
     fireEvent.click(screen.getByText('確認驅逐'));
     expect(expelDispatch).toHaveBeenCalledWith({ type: 'EXPEL_IDLE_TALENT', factionId: 'han', talentId: talent.id });
+  });
+});
+
+describe('CapitalPanel 行動端政務分頁', () => {
+  it('以全螢幕步驟提示與底部分頁呈現都城機構，並用既有 action 切換分頁', () => {
+    const dispatch = vi.fn();
+    gameContextMock.current = { state: buildCapitalTestState('court'), dispatch };
+    const mobileView = render(<CapitalPanel mobile />);
+    const panel = within(mobileView.container);
+
+    expect(panel.getByLabelText('行動端操作流程').textContent).toContain('第 2 步：檢視 朝堂 的條件與影響');
+    expect(panel.getByLabelText('都城分頁')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: '政策' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CAPITAL_TAB', tab: 'policy' });
+    fireEvent.click(panel.getByRole('button', { name: '宗府' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CAPITAL_TAB', tab: 'royal' });
+    fireEvent.click(panel.getByRole('button', { name: '返回地圖' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'CLOSE_CAPITAL_PANEL' });
+  });
+
+  it('朝堂、政策與宗府分別提供手機專用操作步驟', () => {
+    const dispatch = vi.fn();
+    const courtState = buildCapitalTestState('court');
+    gameContextMock.current = { state: courtState, dispatch };
+    const courtView = render(<CapitalPanel mobile />);
+    expect(within(courtView.container).getByLabelText('朝堂手機操作步驟').textContent).toContain('選擇名冊');
+    fireEvent.click(within(courtView.container).getByRole('button', { name: /禮賢館/ }));
+    expect(courtView.container.textContent).toContain('目前：第 2 步');
+    courtView.unmount();
+
+    const policyState = buildCapitalTestState('policy');
+    gameContextMock.current = { state: policyState, dispatch };
+    const policyView = render(<CapitalPanel mobile />);
+    expect(within(policyView.container).getByLabelText('政策手機操作步驟').textContent).toContain('指派施行');
+    fireEvent.click(within(policyView.container).getByText(POLICY_TREES.find(policy => !policy.prerequisite)!.name));
+    expect(policyView.container.textContent).toContain('目前：第 2 步');
+    policyView.unmount();
+
+    const royalState = buildCapitalTestState('court') as any;
+    royalState.capitalPanelTab = 'royal';
+    royalState.factions.han.royalFamily = { monthsSinceLastSearch: 1, consorts: [], pendingConsort: null, lastSearchResult: null, children: [] };
+    gameContextMock.current = { state: royalState, dispatch };
+    const royalView = render(<CapitalPanel mobile />);
+    expect(within(royalView.container).getByLabelText('宗府手機操作步驟').textContent).toContain('尋訪人選');
+    fireEvent.click(within(royalView.container).getByRole('button', { name: '尋訪' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SEARCH_CONSORT', factionId: 'han' });
+    expect(royalView.container.textContent).toContain('目前：第 2 步');
+    royalView.unmount();
+  });
+
+  it('手機政策與宗府在最後確認前不發出 action，確認後才完成施行或迎娶', () => {
+    const policy = POLICY_TREES.find(item => !item.prerequisite)!;
+    const minister = TALENTS.find(talent => talent.faction === 'han' && talent.attrs.some(attr => policy.requiredAttr.includes(attr)))!;
+    const policyState = buildCapitalTestState('policy') as any;
+    policyState.courtTalents = { han: [{ talentId: minister.id, role: 'minister' }] };
+    const policyDispatch = vi.fn();
+    gameContextMock.current = { state: policyState, dispatch: policyDispatch };
+    const policyView = render(<CapitalPanel mobile />);
+    const policyScreen = within(policyView.container);
+    fireEvent.click(policyScreen.getByText(policy.name));
+    fireEvent.change(policyScreen.getByRole('combobox'), { target: { value: minister.id } });
+    expect(policyView.container.textContent).toContain('目前：第 3 步');
+    fireEvent.click(policyScreen.getByRole('button', { name: '指派朝臣並施行' }));
+    expect(policyScreen.getByText(`確認施行「${policy.name}」`)).toBeTruthy();
+    expect(policyDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'START_POLICY' }));
+    fireEvent.click(policyScreen.getByRole('button', { name: '確認施行' }));
+    expect(policyDispatch).toHaveBeenCalledWith({ type: 'START_POLICY', policyId: policy.id, ministerId: minister.id });
+    policyView.unmount();
+
+    const royalState = buildCapitalTestState('court') as any;
+    royalState.capitalPanelTab = 'royal';
+    royalState.factions.han.royalFamily = { monthsSinceLastSearch: 1, consorts: [], pendingConsort: { id: 'pending-1', name: '蘭氏', gender: 'female', age: 22 }, lastSearchResult: null, children: [] };
+    const royalDispatch = vi.fn();
+    gameContextMock.current = { state: royalState, dispatch: royalDispatch };
+    const royalView = render(<CapitalPanel mobile />);
+    const royalScreen = within(royalView.container);
+    fireEvent.click(royalScreen.getByRole('button', { name: /迎娶為皇后/ }));
+    expect(royalScreen.getByText('確認迎娶「蘭氏」')).toBeTruthy();
+    expect(royalDispatch).not.toHaveBeenCalledWith({ type: 'MARRY_CONSORT', factionId: 'han' });
+    fireEvent.click(royalScreen.getByRole('button', { name: '確認迎娶' }));
+    expect(royalDispatch).toHaveBeenCalledWith({ type: 'MARRY_CONSORT', factionId: 'han' });
+    fireEvent.click(royalScreen.getByRole('button', { name: '返回地圖' }));
+    expect(royalDispatch).toHaveBeenCalledWith({ type: 'CLOSE_CAPITAL_PANEL' });
+    royalView.unmount();
   });
 });

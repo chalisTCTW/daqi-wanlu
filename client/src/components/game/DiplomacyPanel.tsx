@@ -29,6 +29,7 @@ export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeI
   const [passageFood, setPassageFood] = useState(1000);
   const [requestAmount, setRequestAmount] = useState(5000);
   const [mobileStep, setMobileStep] = useState<'overview' | 'actions'>('overview');
+  const [mobileOverviewDetails, setMobileOverviewDetails] = useState(false);
 
   const node = MAP_NODES[capitalNodeId];
   const targetFaction = Object.values(state.factions).find((f) => f.capital === capitalNodeId);
@@ -157,14 +158,17 @@ export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeI
       {mobile && <div className="mobile-diplomacy-step"><span>{mobileStep === 'overview' ? '第 1 步：查看國情、關係與限制' : '第 2 步：選擇外交行動'}</span><small>{mobileStep === 'overview' ? '確認關係與休戰狀態後，再前往行動頁。' : '選取命令後，將先顯示成本、時間、朝臣與後果。'}</small></div>}
       {(!mobile || mobileStep === 'overview') && <>
       <div style={{ marginBottom: 12, padding: 8, background: '#1a1a2e', borderRadius: 4 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#8a8070', fontSize: 11 }}>好感度</span><span style={{ color: relationColor, fontSize: 13, fontWeight: 'bold' }}>{relation}（{relationLevel}）</span></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#8a8070', fontSize: mobile ? 14 : 11 }}>好感度</span><span style={{ color: relationColor, fontSize: mobile ? 16 : 13, fontWeight: 'bold' }}>{relation}（{relationLevel}）</span></div>
         <div style={{ height: 6, background: '#333', borderRadius: 3, overflow: 'hidden' }}><div style={{ height: '100%', width: `${relation}%`, background: relationColor, borderRadius: 3 }} /></div>
       </div>
-      <div style={{ background: '#1a1a2e', padding: 8, borderRadius: 4, marginBottom: 12, fontSize: 11 }}>
+      <div className={mobile ? 'mobile-diplomacy-overview' : undefined} style={{ background: '#1a1a2e', padding: 8, borderRadius: 4, marginBottom: 12, fontSize: mobile ? 16 : 11 }}>
         <div style={{ color: '#d4a85a' }}>國力：{(targetFaction.nationalPower || 0).toFixed(1)} {isTargetHegemon ? '· 天下霸主' : targetFaction.vassalOf ? `· ${state.factions[targetFaction.vassalOf]?.name || '未知'}附庸` : ''}</div>
-        <div style={{ color: '#8a8070', fontSize: 10, marginTop: 3 }}>評比：城池25%／人口25%／糧食25%／中央軍15%／政策10%</div>
-        <div style={{ color: '#d4a85a' }}>糧草：{formatK(Math.floor(targetFaction.food))}</div><div style={{ color: '#c4c4d4' }}>中央軍：{formatK(centralTroops)}</div><div style={{ color: '#8a8070' }}>城池：{targetFaction.cities.length}</div>
-        {isAlly && <div style={{ color: '#4a9', marginTop: 4 }}>同盟關係</div>}{isAtWar && <div style={{ color: '#e44', marginTop: 4 }}>交戰中</div>}{!isAtWar && isInTruce && <div style={{ color: '#72a6d8', marginTop: 4 }}>休戰尚餘約 {truceMonthsRemaining} 個月</div>}
+        {mobile && <button className="mobile-diplomacy-detail-toggle" aria-expanded={mobileOverviewDetails} onClick={() => setMobileOverviewDetails((open) => !open)}>{mobileOverviewDetails ? '收起國情細節' : '展開國情細節'}</button>}
+        {(!mobile || mobileOverviewDetails) && <div className={mobile ? 'mobile-diplomacy-detail-foldout' : undefined}>
+          <div style={{ color: '#8a8070', fontSize: mobile ? 14 : 10, marginTop: 3 }}>評比：城池25%／人口25%／糧食25%／中央軍15%／政策10%</div>
+          <div style={{ color: '#d4a85a' }}>糧草：{formatK(Math.floor(targetFaction.food))}</div><div style={{ color: '#c4c4d4' }}>中央軍：{formatK(centralTroops)}</div><div style={{ color: '#8a8070' }}>城池：{targetFaction.cities.length}</div>
+          {isAlly && <div style={{ color: '#4a9', marginTop: 4 }}>同盟關係</div>}{isAtWar && <div style={{ color: '#e44', marginTop: 4 }}>交戰中</div>}{!isAtWar && isInTruce && <div style={{ color: '#72a6d8', marginTop: 4 }}>休戰尚餘約 {truceMonthsRemaining} 個月</div>}
+        </div>}
       </div>
       </>}
       {(!mobile || mobileStep === 'actions') && <>

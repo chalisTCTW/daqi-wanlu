@@ -39,6 +39,13 @@ describe('MobileCitySummary', () => {
     expect(screen.getByText('88%')).toBeTruthy();
     expect(screen.getByText('1.5K')).toBeTruthy();
     expect(screen.getByText('3.2K')).toBeTruthy();
+    expect(screen.queryByText('城防耐久：4.5K／5K')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '展開防務細節' }));
+    expect(screen.getByText('城防耐久：4.5K／5.0K')).toBeTruthy();
+    expect(screen.getByText('駐軍編制：駐軍 3.2K人')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起防務細節' }));
+    expect(screen.queryByText('城防耐久：4.5K／5.0K')).toBeNull();
 
     fireEvent.click(screen.getByText('管理城池'));
     expect(onOpenDetail).toHaveBeenCalledTimes(1);

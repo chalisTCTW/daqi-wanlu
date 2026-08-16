@@ -77,6 +77,12 @@ function EncounterTacticsPanel({ availableTactics, onResolve }: {
   );
 }
 
+export function MobileEventActions({ actions }: { actions: Array<{ label: string; onClick: () => void; tone?: 'primary' | 'secondary' }> }) {
+  return <div className="mobile-event-actions" role="group" aria-label="戰報可用行動">
+    {actions.map((action) => <button key={action.label} className={action.tone === 'secondary' ? 'is-secondary' : undefined} onClick={action.onClick}>{action.label}</button>)}
+  </div>;
+}
+
 // 新手教學覆蓋層元件
 // 教學選單
 const TUTORIAL_MENU: { id: TutorialId; title: string; text: string }[] = [
@@ -592,6 +598,10 @@ export default function GameMap() {
       )}
       <div
         ref={containerRef}
+        data-testid="strategic-map-canvas"
+        data-map-scale={scale.toFixed(3)}
+        data-map-offset={`${Math.round(offset.x)},${Math.round(offset.y)}`}
+        data-mobile-command-target={mobileCommandTargetId || ''}
         className="absolute inset-0 overflow-hidden cursor-grab"
         style={{
           cursor: isDragging ? 'grabbing' : 'grab',
@@ -1602,7 +1612,7 @@ export default function GameMap() {
         const notif = state.pendingAmbushNotification;
         const city = state.cities[notif.targetNodeId];
         return (
-          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 410, background: 'rgba(10,10,20,0.98)', border: '2px solid #d9a441', borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: '0 0 40px rgba(217,164,65,0.3)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 410, background: 'rgba(10,10,20,0.98)', border: '2px solid #d9a441', borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: '0 0 40px rgba(217,164,65,0.3)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 22, color: '#d9a441', fontWeight: 'bold', marginBottom: 8 }}>和談後的抉擇</div>
               <div style={{ fontSize: 14, color: '#e8d5b7', lineHeight: 1.6 }}>
@@ -1654,9 +1664,7 @@ export default function GameMap() {
               <div style={{ fontSize: 22, color, fontWeight: 'bold', marginBottom: 8 }}>{victory ? '攻城告捷' : '攻城受挫'}</div>
               <div style={{ fontSize: 14, color: '#e8d5b7', lineHeight: 1.7 }}>{attacker?.name || '攻方'}的「{notif.attackerArmyName}」{victory ? '攻下' : '未能攻下'}{defender?.name || '守方'}的「{notif.targetName}」{notif.targetKind === 'pass' ? '關隘' : '城池'}。</div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <button onClick={() => dispatch({ type: 'DISMISS_SIEGE_RESULT_NOTIFICATION' })} style={{ padding: '10px 32px', background: '#513b2f', border: `1px solid ${color}`, borderRadius: 6, color, cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>確認戰果</button>
-            </div>
+            <MobileEventActions actions={[{ label: '確認戰果', onClick: () => dispatch({ type: 'DISMISS_SIEGE_RESULT_NOTIFICATION' }) }]} />
           </div>
         );
       })()}
@@ -1666,7 +1674,7 @@ export default function GameMap() {
         const notif = state.pendingArmyArrivalNotification;
         const verb = notif.kind === 'retreat' ? '已撤退至' : notif.kind === 'deployment' ? '已調派駐守至' : '已抵達';
         return (
-          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 360, background: 'rgba(10,10,20,0.98)', border: '2px solid #6aa4ca', borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: '0 0 40px rgba(106,164,202,0.28)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 360, background: 'rgba(10,10,20,0.98)', border: '2px solid #6aa4ca', borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: '0 0 40px rgba(106,164,202,0.28)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 22, color: '#6aa4ca', fontWeight: 'bold', marginBottom: 8 }}>兵馬抵達</div>
               <div style={{ fontSize: 14, color: '#e8d5b7', lineHeight: 1.7 }}>我方「{notif.armyName}」{verb}「{notif.cityName}」。</div>
@@ -1683,7 +1691,7 @@ export default function GameMap() {
         const notif = state.pendingDefenseNotification;
         const attackerFaction = state.factions[notif.attackerFactionId];
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute',
             top: '50%',
             left: '50%',
@@ -1753,16 +1761,7 @@ export default function GameMap() {
               </div>
               <div style={{ fontSize: 14, color: '#c4b89a' }}>{notif.message}</div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <button
-                onClick={() => dispatch({ type: 'DISMISS_DIPLOMACY_NOTIFICATION' })}
-                style={{
-                  padding: '10px 32px', background: '#2d4a5a', border: `1px solid ${color}`,
-                  borderRadius: 6, color, cursor: 'pointer',
-                  fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                }}
-              >確認</button>
-            </div>
+            <MobileEventActions actions={[{ label: '確認', onClick: () => dispatch({ type: 'DISMISS_DIPLOMACY_NOTIFICATION' }) }]} />
           </div>
         );
       })()}
@@ -1773,7 +1772,7 @@ export default function GameMap() {
         const enemy = state.factions[notif.enemyFactionId];
         if (!ally || !enemy) return null;
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
             width: 440, background: 'rgba(10,10,20,0.98)', border: '2px solid #c4a35a',
             borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)',
@@ -1806,7 +1805,7 @@ export default function GameMap() {
         const candidate = state.factions[notif.candidateFactionId];
         const current = notif.currentHegemonId ? state.factions[notif.currentHegemonId] : null;
         if (!candidate) return null;
-        return <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 440, background: 'rgba(20,14,22,.99)', border: '2px solid #e0b65a', borderRadius: 10, padding: 21, zIndex: 240, boxShadow: '0 0 48px rgba(224,182,90,.30)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+        return <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 440, background: 'rgba(20,14,22,.99)', border: '2px solid #e0b65a', borderRadius: 10, padding: 21, zIndex: 240, boxShadow: '0 0 48px rgba(224,182,90,.30)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
           <div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 24, color: '#f1d37a', fontWeight: 'bold', marginBottom: 8 }}>國力冠絕天下</div><div style={{ color: '#e4d4b8', fontSize: 14, lineHeight: 1.85 }}>我國<strong style={{ color: candidate.color }}>「{candidate.name}」</strong>國力已躍居列國第一。{current ? <>現任霸主為<strong style={{ color: '#ecc778' }}>「{current.name}」</strong>；</> : ''}是否詔告天下，正式僭越為霸？<br /><span style={{ color: '#af9d80', fontSize: 11 }}>稱霸後，原霸主的附庸將恢復獨立；既有同盟不受影響。</span></div></div>
           <div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'PROCLAIM_HEGEMONY' })} style={{ flex: 1, padding: '10px 12px', background: '#6b4720', border: '1px solid #e0b65a', borderRadius: 6, color: '#ffe8a8', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>詔告天下</button><button onClick={() => dispatch({ type: 'DISMISS_HEGEMONY_PROCLAMATION' })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c8bdaf', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>暫緩，前往稷府</button></div>
         </div>;
@@ -1820,7 +1819,7 @@ export default function GameMap() {
         return (
           <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 420, background: 'rgba(16,12,22,.98)', border: '2px solid #d1ad55', borderRadius: 10, padding: 20, zIndex: 230, boxShadow: '0 0 40px rgba(209,173,85,.25)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 23, color: '#ecd488', fontWeight: 'bold', marginBottom: 8 }}>天下易主</div><div style={{ color: '#dbceb6', fontSize: 14, lineHeight: 1.8 }}>{oldHegemon ? <>原霸主<strong style={{ color: '#e8bf75' }}>「{oldHegemon.name}」</strong>國力已不及群雄。</> : '列國國力評比已定。'}<br /><strong style={{ color: newHegemon.color }}>「{newHegemon.name}」</strong>以國力 <strong style={{ color: '#ecd488' }}>{(newHegemon.nationalPower || 0).toFixed(1)}</strong> 成為新任霸主。{(notif.forcedWarFactionIds || []).length > 0 && <><br /><span style={{ color: '#ffb09b', fontSize: 12 }}>原霸主及其前附庸已就此向我國宣戰。</span></>}</div></div>
-            <button onClick={() => dispatch({ type: 'DISMISS_HEGEMON_CHANGE_NOTIFICATION' })} style={{ width: '100%', padding: '10px 16px', background: '#4f3c1f', border: '1px solid #d1ad55', borderRadius: 6, color: '#f5dfa0', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>謹記天下大勢</button>
+            <MobileEventActions actions={[{ label: '謹記天下大勢', onClick: () => dispatch({ type: 'DISMISS_HEGEMON_CHANGE_NOTIFICATION' }) }]} />
           </div>
         );
       })()}
@@ -1830,7 +1829,7 @@ export default function GameMap() {
         const newHegemon = state.factions[notif.newHegemonId];
         const player = state.factions[notif.oldHegemonId];
         if (!newHegemon || !player) return null;
-        return <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 440, background: 'rgba(26,12,16,.99)', border: '2px solid #c76b52', borderRadius: 10, padding: 21, zIndex: 245, boxShadow: '0 0 48px rgba(199,107,82,.30)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+        return <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 440, background: 'rgba(26,12,16,.99)', border: '2px solid #c76b52', borderRadius: 10, padding: 21, zIndex: 245, boxShadow: '0 0 48px rgba(199,107,82,.30)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
           <div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 23, color: '#f0ad8a', fontWeight: 'bold', marginBottom: 8 }}>霸業受挫</div><div style={{ color: '#e4cdbf', fontSize: 14, lineHeight: 1.85 }}><strong style={{ color: newHegemon.color }}>「{newHegemon.name}」</strong>已取代我國，成為新任霸主。<br />是否立即向其宣戰，爭奪天下正統？<br /><span style={{ color: '#b99a8c', fontSize: 11 }}>若選擇宣戰，兩國既有同盟將立即解除。</span></div></div>
           <div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'DISMISS_HEGEMON_TAKEOVER_NOTIFICATION', declareWar: true })} style={{ flex: 1, padding: '10px 12px', background: '#6c302b', border: '1px solid #df7d62', borderRadius: 6, color: '#ffd5c5', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>立即宣戰</button><button onClick={() => dispatch({ type: 'DISMISS_HEGEMON_TAKEOVER_NOTIFICATION', declareWar: false })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c8bdaf', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>暫不宣戰</button></div>
         </div>;
@@ -1844,7 +1843,7 @@ export default function GameMap() {
         const text = notif.reason === 'outgrew'
           ? `${faction.name}的國力已超越原霸主，依制脫離附庸關係。`
           : `${former.name}失去霸主地位，${faction.name}與其所有附庸關係均告解除。`;
-        return <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 410, background: 'rgba(16,12,22,.98)', border: '2px solid #a98bd0', borderRadius: 10, padding: 20, zIndex: 230, boxShadow: '0 0 40px rgba(169,139,208,.20)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 21, color: '#d5c0ed', fontWeight: 'bold', marginBottom: 8 }}>邦屬關係變動</div><div style={{ color: '#dbd0e5', fontSize: 14, lineHeight: 1.8 }}>{text}<br /><span style={{ color: '#a99eb5', fontSize: 11 }}>此變動不會直接引發戰爭，既有同盟亦維持有效。</span></div></div><button onClick={() => dispatch({ type: 'DISMISS_VASSAL_BREAKAWAY_NOTIFICATION' })} style={{ width: '100%', padding: '10px 16px', background: '#403152', border: '1px solid #a98bd0', borderRadius: 6, color: '#e1cff4', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>知悉</button></div>;
+        return <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 410, background: 'rgba(16,12,22,.98)', border: '2px solid #a98bd0', borderRadius: 10, padding: 20, zIndex: 230, boxShadow: '0 0 40px rgba(169,139,208,.20)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 21, color: '#d5c0ed', fontWeight: 'bold', marginBottom: 8 }}>邦屬關係變動</div><div style={{ color: '#dbd0e5', fontSize: 14, lineHeight: 1.8 }}>{text}<br /><span style={{ color: '#a99eb5', fontSize: 11 }}>此變動不會直接引發戰爭，既有同盟亦維持有效。</span></div></div><button onClick={() => dispatch({ type: 'DISMISS_VASSAL_BREAKAWAY_NOTIFICATION' })} style={{ width: '100%', padding: '10px 16px', background: '#403152', border: '1px solid #a98bd0', borderRadius: 6, color: '#e1cff4', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>知悉</button></div>;
       })()}
       {/* 霸主調停與反擊決斷 */}
       {state.pendingMediationNotification && (() => {
@@ -1863,7 +1862,7 @@ export default function GameMap() {
             : `${attacker.name}正在進攻我方附庸「${defender.name}」。是否派員調停？`;
         const acceptLabel = notif.mode === 'retaliate' ? '對其宣戰' : isConflict ? (isPlayerAttacker ? '接受調停' : '遵從調停') : '嘗試調停';
         const rejectLabel = notif.mode === 'retaliate' ? '暫不宣戰' : isConflict ? (isPlayerAttacker ? '拒絕，脫離附庸' : '確認停戰') : '暫不介入';
-        return <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 430, background: 'rgba(14,11,21,.98)', border: '2px solid #b58bdd', borderRadius: 10, padding: 20, zIndex: 235, boxShadow: '0 0 42px rgba(181,139,221,.24)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 22, color: '#d8c1f0', fontWeight: 'bold', marginBottom: 8 }}>{title}</div><div style={{ color: '#d7c8e4', fontSize: 14, lineHeight: 1.8 }}>{body}{isConflict && isPlayerAttacker && <><br /><span style={{ color: '#efb4a3', fontSize: 11 }}>拒絕即脫離附庸，並視為向霸主及其餘附庸開戰。</span></>}</div></div><div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'RESPOND_MEDIATION', accept: true })} style={{ flex: 1, padding: '10px 12px', background: '#49385d', border: '1px solid #bd96e0', borderRadius: 6, color: '#eedcff', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>{acceptLabel}</button><button onClick={() => dispatch({ type: 'RESPOND_MEDIATION', accept: isConflict && !isPlayerAttacker })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c7bdcf', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>{rejectLabel}</button></div></div>;
+        return <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 430, background: 'rgba(14,11,21,.98)', border: '2px solid #b58bdd', borderRadius: 10, padding: 20, zIndex: 235, boxShadow: '0 0 42px rgba(181,139,221,.24)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 22, color: '#d8c1f0', fontWeight: 'bold', marginBottom: 8 }}>{title}</div><div style={{ color: '#d7c8e4', fontSize: 14, lineHeight: 1.8 }}>{body}{isConflict && isPlayerAttacker && <><br /><span style={{ color: '#efb4a3', fontSize: 11 }}>拒絕即脫離附庸，並視為向霸主及其餘附庸開戰。</span></>}</div></div><div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'RESPOND_MEDIATION', accept: true })} style={{ flex: 1, padding: '10px 12px', background: '#49385d', border: '1px solid #bd96e0', borderRadius: 6, color: '#eedcff', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>{acceptLabel}</button><button onClick={() => dispatch({ type: 'RESPOND_MEDIATION', accept: isConflict && !isPlayerAttacker })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c7bdcf', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>{rejectLabel}</button></div></div>;
       })()}
       {/* 霸主遭襲時的附庸徵召 */}
       {state.pendingVassalCallToArmsNotification && (() => {
@@ -1871,13 +1870,13 @@ export default function GameMap() {
         const hegemon = state.factions[notif.hegemonId];
         const attacker = state.factions[notif.attackerFactionId];
         if (!hegemon || !attacker) return null;
-        return <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 430, background: 'rgba(14,11,21,.98)', border: '2px solid #c49154', borderRadius: 10, padding: 20, zIndex: 235, boxShadow: '0 0 42px rgba(196,145,84,.24)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 22, color: '#edc377', fontWeight: 'bold', marginBottom: 8 }}>霸主徵召</div><div style={{ color: '#dbcab0', fontSize: 14, lineHeight: 1.8 }}>{attacker.name}已向我國宣戰。是否向 {hegemon.vassals?.length || 0} 個附庸發出參戰徵召？<br /><span style={{ color: '#a7957a', fontSize: 11 }}>各附庸依對我方好感度獨立判定，成功率最高 20%。</span></div></div><div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'RESPOND_CALL_TO_ARMS', participate: true })} style={{ flex: 1, padding: '10px 12px', background: '#60411f', border: '1px solid #cf9d5e', borderRadius: 6, color: '#ffe0a0', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>徵召附庸</button><button onClick={() => dispatch({ type: 'RESPOND_CALL_TO_ARMS', participate: false })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c7bdcf', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>暫不徵召</button></div></div>;
+        return <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 430, background: 'rgba(14,11,21,.98)', border: '2px solid #c49154', borderRadius: 10, padding: 20, zIndex: 235, boxShadow: '0 0 42px rgba(196,145,84,.24)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}><div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 22, color: '#edc377', fontWeight: 'bold', marginBottom: 8 }}>霸主徵召</div><div style={{ color: '#dbcab0', fontSize: 14, lineHeight: 1.8 }}>{attacker.name}已向我國宣戰。是否向 {hegemon.vassals?.length || 0} 個附庸發出參戰徵召？<br /><span style={{ color: '#a7957a', fontSize: 11 }}>各附庸依對我方好感度獨立判定，成功率最高 20%。</span></div></div><div style={{ display: 'flex', gap: 10 }}><button onClick={() => dispatch({ type: 'RESPOND_CALL_TO_ARMS', participate: true })} style={{ flex: 1, padding: '10px 12px', background: '#60411f', border: '1px solid #cf9d5e', borderRadius: 6, color: '#ffe0a0', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>徵召附庸</button><button onClick={() => dispatch({ type: 'RESPOND_CALL_TO_ARMS', participate: false })} style={{ flex: 1, padding: '10px 12px', background: '#333', border: '1px solid #666', borderRadius: 6, color: '#c7bdcf', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>暫不徵召</button></div></div>;
       })()}
       {/* 朝臣逝世通知 */}
       {state.pendingMinisterDeathNotification && (() => {
         const notif = state.pendingMinisterDeathNotification;
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
             width: 400, background: 'rgba(10,10,20,0.98)', border: '2px solid #b89158',
             borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)',
@@ -1924,10 +1923,7 @@ export default function GameMap() {
                 {faction.name}宗府傳來喜訊，<strong style={{ color: '#ffe1aa' }}>{notif.childName}</strong>平安誕生。此子日後年滿十四歲，即可由宗府任命為儲君或朝臣。
               </div>
             </div>
-            <button onClick={() => dispatch({ type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' })} style={{
-              width: '100%', padding: '10px 16px', background: '#5b382b', border: '1px solid #d69a73',
-              borderRadius: 6, color: '#ffe1ba', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-            }}>確認喜訊</button>
+            <MobileEventActions actions={[{ label: '確認喜訊', onClick: () => dispatch({ type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' }) }]} />
           </div>
         );
       })()}

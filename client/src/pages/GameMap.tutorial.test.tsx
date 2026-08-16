@@ -9,7 +9,7 @@ vi.mock('../contexts/GameContext', () => ({
   useGame: () => gameContextMock.current,
 }));
 
-import { resolveGameUiScale, TutorialOverlay } from './GameMap';
+import { MobileEventActions, resolveGameUiScale, TutorialOverlay } from './GameMap';
 
 afterEach(cleanup);
 
@@ -99,5 +99,30 @@ describe('Phase 47 教學覆蓋層介面', () => {
     expect(screen.getByText(/戰爭功能說明/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '了解了' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'DISMISS_TUTORIAL_CONTEXT' });
+  });
+});
+
+describe('行動端戰報卡操作列', () => {
+  it('攻城、外交、霸主與宗府的代表性確認動作都會呼叫正確事件回呼', () => {
+    const dismissSiege = vi.fn();
+    const dismissDiplomacy = vi.fn();
+    const dismissHegemony = vi.fn();
+    const dismissRoyalBirth = vi.fn();
+    render(<MobileEventActions actions={[
+      { label: '確認戰果', onClick: dismissSiege },
+      { label: '確認外交', onClick: dismissDiplomacy },
+      { label: '謹記天下大勢', onClick: dismissHegemony },
+      { label: '確認喜訊', onClick: dismissRoyalBirth, tone: 'secondary' },
+    ]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '確認戰果' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認外交' }));
+    fireEvent.click(screen.getByRole('button', { name: '謹記天下大勢' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認喜訊' }));
+
+    expect(dismissSiege).toHaveBeenCalledTimes(1);
+    expect(dismissDiplomacy).toHaveBeenCalledTimes(1);
+    expect(dismissHegemony).toHaveBeenCalledTimes(1);
+    expect(dismissRoyalBirth).toHaveBeenCalledTimes(1);
   });
 });

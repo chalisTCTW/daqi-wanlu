@@ -553,7 +553,7 @@ function createInitialState(): GameState {
   };
 }
 
-function initGameForFaction(factionId: string, era: string = 'tianming'): GameState {
+export function initGameForFaction(factionId: string, era: string = 'tianming'): GameState {
   const eraConfig = getEraConfig(era);
   const eraFactions = eraConfig.factions;
   const eraTalents = eraConfig.talents;

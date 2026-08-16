@@ -40,6 +40,12 @@ describe('DiplomacyPanel 行動端分步外交', () => {
     const initialView = render(<DiplomacyPanel capitalNodeId="A-1" mobile />);
 
     expect(screen.getByText(/第 1 步：查看國情/)).toBeTruthy();
+    expect(screen.queryByText('糧草：8.0K')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展開國情細節' }));
+    expect(screen.getByText('糧草：8.0K')).toBeTruthy();
+    expect(screen.getByText(/評比：城池25%/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起國情細節' }));
+    expect(screen.queryByText('糧草：8.0K')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '行動' }));
     expect(screen.getByText(/第 2 步：選擇外交行動/)).toBeTruthy();
 

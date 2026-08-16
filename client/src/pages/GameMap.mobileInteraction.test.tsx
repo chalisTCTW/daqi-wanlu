@@ -10,8 +10,6 @@ vi.mock('../contexts/GameContext', async (importOriginal) => {
   return { ...actual, useGame: () => gameContextMock.current };
 });
 vi.mock('../hooks/useStrategicLayout', () => ({ useStrategicLayout: () => ({ isStrategicLayout: true }) }));
-vi.mock('../components/game/MobileStrategicHud', () => ({ MobileStrategicHud: () => <div data-testid="mobile-hud" /> }));
-vi.mock('../components/game/MobileCitySummary', () => ({ MobileCitySummary: () => <div data-testid="mobile-city-summary" /> }));
 vi.mock('../components/game/CityPanel', () => ({ CityPanel: () => null }));
 vi.mock('../components/game/FarmPanel', () => ({ FarmPanel: () => null }));
 vi.mock('../components/game/PassPanel', () => ({ PassPanel: () => null }));
@@ -57,12 +55,57 @@ describe('GameMap 行動戰略觸控流程', () => {
     fireEvent.click(screen.getByRole('button', { name: '選取行動測試軍' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'SELECT_ARMY', armyId: army.id });
 
+    const playerCity = Object.values(state.cities).find((city: any) => city.factionId === 'xiao') as any;
+    state.selectedNodeId = playerCity.id;
+    gameContextMock.current = { state, dispatch };
+    cleanup();
+    render(<GameMap />);
+    expect(screen.getByLabelText(`${playerCity.name} 城池摘要`)).toBeTruthy();
+
     state.selectedArmyId = army.id;
     gameContextMock.current = { state, dispatch };
     cleanup();
     render(<GameMap />);
+    expect(screen.getByLabelText('戰場指揮列')).toBeTruthy();
     const updatedCanvas = screen.getByTestId('strategic-map-canvas');
     fireEvent.click(screen.getByLabelText(targetCity.name));
     expect(updatedCanvas.getAttribute('data-mobile-command-target')).toBe(targetCity.id);
+  });
+
+  it.each([
+    ['pendingSiegeNotification', '展開目標城防細節', '展開攻城', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-siege' })],
+    ['pendingAmbushNotification', '展開突襲細節', '發起突襲', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-ambush' })],
+    ['pendingEncounterResultNotification', '展開野戰細節', '確認', () => ({ outcome: 'victory', armyName: '測試軍', losses: 120, destinationName: '倉見府' })],
+    ['pendingSiegeResultNotification', '展開攻城細節', '確認戰果', (state: any, army: any, enemyCity: any) => ({ outcome: 'victory', attackerFactionId: 'xiao', defenderFactionId: enemyCity.factionId, attackerArmyName: army.name, targetName: enemyCity.name, targetKind: 'city' })],
+    ['pendingArmyArrivalNotification', '展開行軍細節', '確認', () => ({ kind: 'deployment', armyName: '測試軍', cityName: '倉見府' })],
+    ['pendingDefenseNotification', '展開守城細節', '開啟守城介面', (state: any, army: any, enemyCity: any) => ({ targetName: state.cities[Object.keys(state.cities).find((id) => state.cities[id].factionId === 'xiao')!].name, targetNodeId: Object.keys(state.cities).find((id) => state.cities[id].factionId === 'xiao'), attackerFactionId: enemyCity.factionId, attackerArmyName: army.name })],
+    ['pendingDiplomacyNotification', '展開外交細節', '確認', () => ({ diploType: 'alliance', message: '安氏遣使結盟。' })],
+    ['pendingAllianceWarNotification', '展開同盟戰事細節', '以同盟名義參戰', () => ({ allyFactionId: 'an', enemyFactionId: 'yin' })],
+    ['pendingHegemonyProclamationNotification', '展開稱霸影響', '詔告天下', () => ({ candidateFactionId: 'xiao', currentHegemonId: null })],
+    ['pendingHegemonChangeNotification', '展開國力評比細節', '謹記天下大勢', () => ({ newHegemonId: 'xiao', oldHegemonId: null, forcedWarFactionIds: [] })],
+    ['pendingHegemonTakeoverNotification', '展開宣戰後果', '立即宣戰', () => ({ newHegemonId: 'an', oldHegemonId: 'xiao' })],
+    ['pendingVassalBreakawayNotification', '展開邦屬影響', '知悉', () => ({ factionId: 'an', formerHegemonId: 'xiao', reason: 'outgrew' })],
+    ['pendingMediationNotification', '展開調停後果', '遵從調停', () => ({ mode: 'vassalConflict', hegemonId: 'xiao', attackerFactionId: 'an', defenderFactionId: 'yin' })],
+    ['pendingVassalCallToArmsNotification', '展開徵召細節', '徵召附庸', () => ({ hegemonId: 'xiao', attackerFactionId: 'an' })],
+    ['pendingMinisterDeathNotification', '展開職位處理細節', '前往任命', () => ({ officeName: '太尉', talentName: '蕭策' })],
+    ['pendingRoyalBirthNotification', '展開宗府細節', '確認喜訊', () => ({ factionId: 'xiao', childName: '蕭明', gender: 'male' })],
+  ] as const)('%s 戰報可由真實事件卡展開並收合細節', (notificationKey, summary, actionLabel, createNotification) => {
+    const state = initGameForFaction('xiao') as any;
+    const army = Object.values(state.armies).find((candidate: any) => candidate.factionId === 'xiao') as any;
+    const enemyCity = Object.values(state.cities).find((city: any) => city.factionId !== 'xiao') as any;
+    state[notificationKey] = createNotification(state, army, enemyCity);
+    const dispatch = vi.fn();
+    gameContextMock.current = { state, dispatch };
+
+    render(<GameMap />);
+    fireEvent.click(screen.getByRole('button', { name: summary }));
+    expect(screen.getByRole('button', { name: '收起戰報細節' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起戰報細節' }));
+    expect(screen.queryByRole('button', { name: '收起戰報細節' })).toBeNull();
+    const actionButton = screen.getByRole('button', { name: actionLabel });
+    expect(actionButton.closest('.mobile-battle-report-card')).toBeTruthy();
+    fireEvent.click(actionButton);
+    expect(dispatch).toHaveBeenCalled();
+    cleanup();
   });
 });

@@ -39,6 +39,8 @@ describe('DiplomacyPanel 行動端分步外交', () => {
 
     const initialView = render(<DiplomacyPanel capitalNodeId="A-1" mobile />);
 
+    expect(initialView.container.querySelector('.mobile-diplomacy-panel')).toBeTruthy();
+    expect(initialView.container.querySelector('button.mobile-diplomacy-detail-toggle')?.textContent).toContain('展開國情細節');
     expect(screen.getByText(/第 1 步：查看國情/)).toBeTruthy();
     expect(screen.queryByText('糧草：8.0K')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '展開國情細節' }));

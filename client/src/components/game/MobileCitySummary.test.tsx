@@ -50,4 +50,20 @@ describe('MobileCitySummary', () => {
     fireEvent.click(screen.getByText('管理城池'));
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
   });
+
+  it('以實際城池摘要驗證 16px 正文與 44px 詳情觸控控制的樣式契約', () => {
+    mockUseGame.mockReturnValue({
+      dispatch: vi.fn(),
+      state: {
+        playerFactionId: 'qi',
+        factions: { qi: { id: 'qi', name: '大祁', color: '#315888', atWarWith: [], allies: [] } },
+        cities: { cangjian: { id: 'cangjian', name: '倉見府', factionId: 'qi', isCapital: true, level: 3, stability: 88, durability: 4500, maxDurability: 5000, garrisonTroops: 1500 } },
+        armies: {},
+      },
+    });
+    const { container } = render(<MobileCitySummary cityId="cangjian" onOpenDetail={vi.fn()} />);
+
+    expect(container.querySelector('.mobile-city-summary')).toBeTruthy();
+    expect(container.querySelector('button.mobile-city-detail-toggle')?.textContent).toContain('展開防務細節');
+  });
 });

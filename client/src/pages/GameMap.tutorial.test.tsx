@@ -125,4 +125,32 @@ describe('行動端戰報卡操作列', () => {
     expect(dismissHegemony).toHaveBeenCalledTimes(1);
     expect(dismissRoyalBirth).toHaveBeenCalledTimes(1);
   });
+
+  it('將次要戰報資訊預設收納，並可由手機觸控展開與收合', () => {
+    render(<MobileEventActions
+      details={{ summary: '展開攻城細節', content: <>攻守雙方：蕭氏大祁／安氏丹陽；目標：丹陽府。</> }}
+      actions={[{ label: '確認戰果', onClick: vi.fn() }]}
+    />);
+
+    expect(screen.queryByText(/攻守雙方/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展開攻城細節' }));
+    expect(screen.getByText(/攻守雙方：蕭氏大祁／安氏丹陽/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起戰報細節' }));
+    expect(screen.queryByText(/攻守雙方/)).toBeNull();
+  });
+
+  it.each([
+    '目標城防細節', '突襲細節', '野戰細節', '攻城細節', '行軍細節', '守城細節', '外交細節', '同盟戰事細節',
+    '稱霸影響', '國力評比細節', '宣戰後果', '邦屬影響', '調停後果', '徵召細節', '職位處理細節', '宗府細節',
+  ])('可展開並收合「%s」類手機戰報詳情', (kind) => {
+    const detail = `已展開${kind}`;
+    render(<MobileEventActions details={{ summary: `展開${kind}`, content: <>{detail}</> }} actions={[]} />);
+
+    expect(screen.queryByText(detail)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: `展開${kind}` }));
+    expect(screen.getByText(detail)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起戰報細節' }));
+    expect(screen.queryByText(detail)).toBeNull();
+    cleanup();
+  });
 });

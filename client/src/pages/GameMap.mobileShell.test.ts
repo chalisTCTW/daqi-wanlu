@@ -14,9 +14,18 @@ describe('GameMap 行動戰略事件層', () => {
     ].forEach((notification) => expect(gameMapSource).toContain(notification));
     const reportCardMounts = gameMapSource.match(/mobile-battle-report-card/g) || [];
     expect(reportCardMounts).toHaveLength(16);
+    const reportDetailMounts = gameMapSource.match(/<MobileEventActions details=/g) || [];
+    expect(reportDetailMounts).toHaveLength(16);
     expect(styleSource).toContain('.mobile-event-layer');
     expect(styleSource).toContain('.mobile-battle-report-card');
     expect(styleSource).toContain('.mobile-event-layer > div');
     expect(styleSource).toContain('min-height: 44px');
+    expect(styleSource).toContain('.mobile-strategic-layout');
+    expect(styleSource).toContain('font-size: calc(16px * var(--daqi-font-scale))');
+    expect(styleSource).toContain('.mobile-capital-panel, .mobile-city-detail-panel, .mobile-diplomacy-panel');
+    expect(styleSource).toContain('.mobile-battle-report-card button { min-height: 44px');
+    expect(styleSource).toContain('.mobile-city-detail-toggle { width: 100%; min-height: 44px');
+    expect(styleSource).toContain('.mobile-diplomacy-detail-toggle { width: 100%; min-height: 44px');
+    expect(styleSource).toContain('.mobile-court-detail-toggle { width: 100%; min-height: 44px');
   });
 });

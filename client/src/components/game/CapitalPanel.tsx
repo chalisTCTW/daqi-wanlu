@@ -193,6 +193,7 @@ function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: bo
   const playerFaction = state.factions[factionId];
   const [grantDrafts, setGrantDrafts] = useState<Record<string, { food: number; troops: number }>>({});
   const [showHegemonyConfirm, setShowHegemonyConfirm] = useState(false);
+  const [expandedNationId, setExpandedNationId] = useState<string | null>(null);
   const hegemonId = state.hegemonyState?.hegemonId;
   const rankLeaderId = state.hegemonyState?.rankLeaderId;
   const nations = Object.values(state.factions).sort((a, b) => (b.nationalPower || 0) - (a.nationalPower || 0) || a.name.localeCompare(b.name, 'zh-Hant'));
@@ -245,13 +246,15 @@ function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: bo
                 </div>
                 <span style={{ color: status.color, fontSize: 12, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{status.label}</span>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px 12px', color: '#958b7d', fontSize: 11, marginTop: 8 }}>
-                <span>國力：<strong className="num-rounded" style={{ color: '#e7cf8d' }}>{(nation.nationalPower || 0).toFixed(1)}</strong></span>
-                <span>中央軍：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{formatK(centralTroops)}</strong></span>
-                <span>糧草：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{formatK(nation.food)}</strong></span>
-                <span>關係：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{nation.id === factionId ? '—' : (playerFaction.relations[nation.id] ?? 20)}</strong></span>
-                {nation.vassalOf && <span style={{ color: '#bba4dc' }}>附庸於：{state.factions[nation.vassalOf]?.name || '未知'}</span>}
-              </div>
+              {mobile && <button className="mobile-court-detail-toggle" aria-expanded={expandedNationId === nation.id} onClick={() => setExpandedNationId((current) => current === nation.id ? null : nation.id)}>{expandedNationId === nation.id ? '收起列國詳情' : '展開列國詳情'}</button>}
+              {(!mobile || expandedNationId === nation.id) && <div className={mobile ? 'mobile-court-detail-foldout' : undefined}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px 12px', color: '#958b7d', fontSize: 11, marginTop: 8 }}>
+                  <span>國力：<strong className="num-rounded" style={{ color: '#e7cf8d' }}>{(nation.nationalPower || 0).toFixed(1)}</strong></span>
+                  <span>中央軍：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{formatK(centralTroops)}</strong></span>
+                  <span>糧草：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{formatK(nation.food)}</strong></span>
+                  <span>關係：<strong className="num-rounded" style={{ color: '#d6c6a6' }}>{nation.id === factionId ? '—' : (playerFaction.relations[nation.id] ?? 20)}</strong></span>
+                  {nation.vassalOf && <span style={{ color: '#bba4dc' }}>附庸於：{state.factions[nation.vassalOf]?.name || '未知'}</span>}
+                </div>
               {isPlayerVassal && <div style={{ marginTop: 10, padding: 8, border: '1px solid #6c568b', background: 'rgba(72,54,95,.24)', borderRadius: 5 }}>
                 <div style={{ color: '#d2c2ec', fontSize: 11, marginBottom: 6 }}>霸主資源贈與（即時轉移；僅可使用我國未編入中央軍的預備兵）</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
@@ -259,6 +262,7 @@ function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: bo
                   <input type="number" min={0} value={draft.troops || ''} placeholder="預備兵" onChange={(event) => setGrantDrafts({ ...grantDrafts, [nation.id]: { ...draft, troops: Number(event.target.value) || 0 } })} style={{ minWidth: 0, padding: '5px 7px', background: '#171324', color: '#e7dfed', border: '1px solid #67587d', borderRadius: 4 }} />
                   <button onClick={() => dispatch({ type: 'GRANT_RESOURCES', vassalFactionId: nation.id, food: draft.food, troops: draft.troops })} style={{ padding: '5px 9px', background: '#4b385e', border: '1px solid #a98ad0', borderRadius: 4, color: '#edddff', cursor: 'pointer', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>贈與</button>
                 </div>
+              </div>}
               </div>}
               {nation.id !== factionId && capital && <button onClick={() => {
                 dispatch({ type: 'CLOSE_CAPITAL_PANEL' });
@@ -301,7 +305,8 @@ function TalentAbilityBars({ talent }: { talent: any }) {
   );
 }
 
-function TalentProfile({ talent, fallbackName }: { talent: any; fallbackName: string }) {
+function TalentProfile({ talent, fallbackName, mobile = false }: { talent: any; fallbackName: string; mobile?: boolean }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <div style={{ minWidth: 0, paddingRight: 10 }}>
       <div style={{ color: '#e8d5b7', fontSize: 13, fontWeight: 'bold' }}>
@@ -312,9 +317,12 @@ function TalentProfile({ talent, fallbackName }: { talent: any; fallbackName: st
         <span style={{ color: '#c9b47a' }}>能力</span> {talent.attrs?.join('·') || '未詳'}
         <span style={{ marginLeft: 8, color: '#c9b47a' }}>智謀</span> {'★'.repeat(talent.strategy || 0) || '未詳'}
       </div>}
-      <TalentAbilityBars talent={talent} />
-      {talent?.biography && <div style={{ color: '#938a9a', fontSize: 11, marginTop: 5, lineHeight: 1.5 }}>
-        <span style={{ color: '#c4a35a' }}>史傳：</span>{talent.biography}
+      {mobile && talent && <button className="mobile-court-detail-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>{detailsOpen ? '收起才能詳情' : '展開才能詳情'}</button>}
+      {(!mobile || detailsOpen) && <div className={mobile ? 'mobile-court-detail-foldout' : undefined}>
+        <TalentAbilityBars talent={talent} />
+        {talent?.biography && <div style={{ color: '#938a9a', fontSize: 11, marginTop: 5, lineHeight: 1.5 }}>
+          <span style={{ color: '#c4a35a' }}>史傳：</span>{talent.biography}
+        </div>}
       </div>}
     </div>
   );
@@ -426,7 +434,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
           {officeAssignments.map(assignment => {
             const talent = getTalent(assignment.talentId) as any;
             return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <TalentProfile talent={talent} fallbackName={assignment.talentId} />
+              <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
               <button onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'minister' })} style={{ ...actionButtonStyle, flexShrink: 0 }}>卸任</button>
             </div>;
           })}
@@ -446,7 +454,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
         {idleAssignments.map(assignment => {
           const talent = getTalent(assignment.talentId) as any;
           return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <TalentProfile talent={talent} fallbackName={assignment.talentId} />
+            <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {!generalAssignments.some(general => general.talentId === assignment.talentId) && <button onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={actionButtonStyle}>任將領</button>}
               {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }); } else dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId }); }} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
@@ -461,7 +469,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
         {generalAssignments.map(assignment => {
           const talent = getTalent(assignment.talentId) as any;
           return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <TalentProfile talent={talent} fallbackName={assignment.talentId} />
+            <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
             <button onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={{ ...actionButtonStyle, flexShrink: 0 }}>卸將領</button>
           </div>;
         })}
@@ -1250,6 +1258,7 @@ function PolicyTab({ factionId, mobile = false }: { factionId: string; mobile?: 
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
   const [mobilePolicyStep, setMobilePolicyStep] = useState(1);
   const [showPolicyConfirm, setShowPolicyConfirm] = useState(false);
+  const [expandedPolicyId, setExpandedPolicyId] = useState<string | null>(null);
   const playerFaction = state.factions[factionId];
   if (!playerFaction) return null;
 
@@ -1332,12 +1341,15 @@ function PolicyTab({ factionId, mobile = false }: { factionId: string; mobile?: 
             </div>
             <span style={{ color: '#b9a16a', fontSize: 11 }}>{completed ? '已完成' : active ? '執行中' : locked ? '未解鎖' : '查看詳情'}</span>
           </div>
-          <div style={{ color: '#8a8070', fontSize: 11, marginTop: 4, marginLeft: depth * 24 }}>
-            {policy.description}
-          </div>
-          <div style={{ color: '#666', fontSize: 10, marginTop: 4, marginLeft: depth * 24 }}>
-            需要{policy.requiredAttr}屬性人才{policy.prerequisite ? ` · 前置：${POLICY_TREES.find(p => p.id === policy.prerequisite)?.name || ''}` : ''}
-          </div>
+          {mobile && <button className="mobile-court-detail-toggle" aria-expanded={expandedPolicyId === policy.id} onClick={(event) => { event.stopPropagation(); setExpandedPolicyId((current) => current === policy.id ? null : policy.id); }}>{expandedPolicyId === policy.id ? '收起政策詳情' : '展開政策詳情'}</button>}
+          {(!mobile || expandedPolicyId === policy.id) && <div className={mobile ? 'mobile-court-detail-foldout' : undefined}>
+            <div style={{ color: '#8a8070', fontSize: 11, marginTop: 4, marginLeft: depth * 24 }}>
+              {policy.description}
+            </div>
+            <div style={{ color: '#666', fontSize: 10, marginTop: 4, marginLeft: depth * 24 }}>
+              需要{policy.requiredAttr}屬性人才{policy.prerequisite ? ` · 前置：${POLICY_TREES.find(p => p.id === policy.prerequisite)?.name || ''}` : ''}
+            </div>
+          </div>}
           {active && activePolicy && (
             <div style={{ marginTop: 6, marginLeft: depth * 24 }}>
               <div style={{ background: '#222', borderRadius: 4, height: 6, overflow: 'hidden' }}>
@@ -1427,6 +1439,7 @@ function RoyalTab({ factionId, mobile = false }: { factionId: string; mobile?: b
   const canMarry = Boolean(rf.pendingConsort) && rf.consorts.length < 3;
   const [mobileRoyalStep, setMobileRoyalStep] = useState(rf.pendingConsort ? 2 : 1);
   const [showMarriageConfirm, setShowMarriageConfirm] = useState(false);
+  const [royalDetailsOpen, setRoyalDetailsOpen] = useState(false);
   const sectionStyle: React.CSSProperties = {
     background: 'rgba(30,25,20,0.6)',
     border: '1px solid #c4a35a44',
@@ -1523,6 +1536,8 @@ function RoyalTab({ factionId, mobile = false }: { factionId: string; mobile?: b
         )}
       </div>
 
+      {mobile && <button className="mobile-court-detail-toggle" aria-expanded={royalDetailsOpen} onClick={() => setRoyalDetailsOpen((open) => !open)}>{royalDetailsOpen ? '收起宗室名冊' : '展開宗室名冊'}</button>}
+      {(!mobile || royalDetailsOpen) && <div className={mobile ? 'mobile-court-detail-foldout' : undefined}>
       {/* 妃嬪列表 */}
       <div style={sectionStyle}>
         <div style={labelStyle}>妃嬗（{rf.consorts.length}/3）</div>
@@ -1590,6 +1605,7 @@ function RoyalTab({ factionId, mobile = false }: { factionId: string; mobile?: b
           </div>
         )}
       </div>
+      </div>}
       {mobile && rf.pendingConsort && showMarriageConfirm && <MobileRiskConfirm
         title={`確認迎娶「${rf.pendingConsort.name}」`}
         condition="尋訪已成功、待迎娶人選尚在，且妃嬪席位未滿。"

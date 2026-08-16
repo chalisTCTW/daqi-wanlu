@@ -104,6 +104,23 @@ describe('CapitalPanel 都城分組與政策樹互動', () => {
     expect(screen.getByText('指派朝臣（依智略排序；僅限已任官朝臣，執行期間不可處理其他任務）')).toBeTruthy();
     expect(screen.getByRole('option', { name: new RegExp(matchingTalent.name) })).toBeTruthy();
   });
+
+  it('手機政策樹預設收納節點描述與條件，並可展開與收合', () => {
+    const policy = POLICY_TREES.find(item => !item.prerequisite)!;
+    gameContextMock.current = { state: buildCapitalTestState('policy'), dispatch: vi.fn() };
+    const mobileView = render(<CapitalPanel mobile />);
+    const panel = within(mobileView.container);
+
+    expect(mobileView.container.querySelector('.mobile-capital-panel')).toBeTruthy();
+    expect(panel.queryByText(policy.description)).toBeNull();
+    const policyDetailButton = panel.getAllByRole('button', { name: '展開政策詳情' })[0]!;
+    expect(policyDetailButton.className).toContain('mobile-court-detail-toggle');
+    fireEvent.click(policyDetailButton);
+    expect(panel.getByText(policy.description)).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: '收起政策詳情' }));
+    expect(panel.queryByText(policy.description)).toBeNull();
+    mobileView.unmount();
+  });
 });
 
 describe('CapitalPanel 行動端重大決策確認', () => {
@@ -149,6 +166,11 @@ describe('CapitalPanel 行動端重大決策確認', () => {
     render(<CapitalPanel mobile />);
 
     fireEvent.click(screen.getByText('禮賢館（1）'));
+    expect(screen.getByRole('button', { name: '展開才能詳情' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '展開才能詳情' }));
+    expect(screen.getByRole('button', { name: '收起才能詳情' })).toBeTruthy();
+    expect(screen.getByLabelText(/賦糧/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起才能詳情' }));
     fireEvent.click(screen.getByText('驅逐'));
     expect(screen.getByLabelText('朝堂手機操作步驟').parentElement?.textContent).toContain('目前：第 3 步');
     expect(screen.getByText(new RegExp(`驅逐「${talent.name}」`))).toBeTruthy();
@@ -157,7 +179,37 @@ describe('CapitalPanel 行動端重大決策確認', () => {
   });
 });
 
+describe('CapitalPanel 手機稷府詳情收納', () => {
+  it('預設收納列國資源詳情，並可透過觸控控制展開與收合', () => {
+    gameContextMock.current = { state: buildCapitalTestState('jifu'), dispatch: vi.fn() };
+    const mobileView = render(<CapitalPanel mobile />);
+    const panel = within(mobileView.container);
+
+    expect(panel.queryByText('中央軍：0')).toBeNull();
+    const detailButtons = panel.getAllByRole('button', { name: '展開列國詳情' });
+    fireEvent.click(detailButtons[0]!);
+    const hasCompactText = (target: string) => (_: string, element: Element | null) => element?.textContent?.replace(/\s/g, '') === target;
+    expect(panel.getByText(hasCompactText('中央軍：0'))).toBeTruthy();
+    expect(panel.getByText(hasCompactText('糧草：60.0K'))).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: '收起列國詳情' }));
+    expect(panel.queryByText('中央軍：0')).toBeNull();
+    mobileView.unmount();
+  });
+});
+
 describe('CapitalPanel 行動端政務分頁', () => {
+  it.each(['court', 'policy', 'royal', 'jifu'] as const)('%s 分頁以行動端正文與觸控控制容器渲染', (tab) => {
+    const state = buildCapitalTestState(tab === 'royal' ? 'court' : tab);
+    state.capitalPanelTab = tab;
+    gameContextMock.current = { state, dispatch: vi.fn() };
+    const mobileView = render(<CapitalPanel mobile />);
+
+    expect(mobileView.container.querySelector('.mobile-capital-panel')).toBeTruthy();
+    expect(within(mobileView.container).getByLabelText('行動端操作流程')).toBeTruthy();
+    expect(mobileView.container.querySelectorAll('button').length).toBeGreaterThan(0);
+    mobileView.unmount();
+  });
+
   it('以全螢幕步驟提示與底部分頁呈現都城機構，並用既有 action 切換分頁', () => {
     const dispatch = vi.fn();
     gameContextMock.current = { state: buildCapitalTestState('court'), dispatch };
@@ -237,6 +289,29 @@ describe('CapitalPanel 行動端政務分頁', () => {
     expect(royalDispatch).toHaveBeenCalledWith({ type: 'MARRY_CONSORT', factionId: 'han' });
     fireEvent.click(royalScreen.getByRole('button', { name: '返回地圖' }));
     expect(royalDispatch).toHaveBeenCalledWith({ type: 'CLOSE_CAPITAL_PANEL' });
+    royalView.unmount();
+  });
+
+  it('手機宗府預設收納妃嬪與子嗣名冊，並可展開與收合', () => {
+    const royalState = buildCapitalTestState('court') as any;
+    royalState.capitalPanelTab = 'royal';
+    royalState.factions.han.royalFamily = {
+      monthsSinceLastSearch: 1,
+      pendingConsort: null,
+      lastSearchResult: null,
+      consorts: [{ id: 'consort-1', name: '蘭氏', gender: 'female', age: 22, role: 'empress' }],
+      children: [{ id: 'child-1', name: '蕭明', gender: 'male', age: 8, attrs: ['儒'], isHeir: true }],
+    };
+    gameContextMock.current = { state: royalState, dispatch: vi.fn() };
+    const royalView = render(<CapitalPanel mobile />);
+    const royalScreen = within(royalView.container);
+
+    expect(royalScreen.queryByText('皇后：蘭氏')).toBeNull();
+    fireEvent.click(royalScreen.getByRole('button', { name: '展開宗室名冊' }));
+    expect(royalScreen.getByText('皇后：蘭氏')).toBeTruthy();
+    expect(royalScreen.getByText('公子：蕭明')).toBeTruthy();
+    fireEvent.click(royalScreen.getByRole('button', { name: '收起宗室名冊' }));
+    expect(royalScreen.queryByText('皇后：蘭氏')).toBeNull();
     royalView.unmount();
   });
 });

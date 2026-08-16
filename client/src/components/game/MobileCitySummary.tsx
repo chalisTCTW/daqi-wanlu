@@ -32,7 +32,7 @@ export function MobileCitySummary({ cityId, onOpenDetail }: { cityId: string; on
         <div><span>駐軍</span><strong>{formatK(Math.floor(stationedTroops))}</strong></div>
       </div>
       <p className="mobile-city-note">{isPlayerCity ? '可進入詳細頁進行農田、建設與城防管理。' : isAtWar ? '已進入交戰狀態，可在詳細頁選擇我方軍隊出征。' : '非交戰狀態；可前往外交頁查看關係與交涉選項。'}</p>
-      <button className="mobile-city-detail-toggle" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}>{showDetails ? '收起防務細節' : '展開防務細節'}</button>
+      <button className="mobile-city-detail-toggle" style={{ minHeight: 44 }} aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}>{showDetails ? '收起防務細節' : '展開防務細節'}</button>
       {showDetails && <div className="mobile-city-detail-foldout">
         <p>城防耐久：{formatK(Math.floor(city.durability))}／{formatK(Math.floor(city.maxDurability))}</p>
         <p>城內守軍：{formatK(Math.floor(city.garrisonTroops || 0))} 人</p>

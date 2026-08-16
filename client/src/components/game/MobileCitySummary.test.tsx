@@ -64,6 +64,10 @@ describe('MobileCitySummary', () => {
     const { container } = render(<MobileCitySummary cityId="cangjian" onOpenDetail={vi.fn()} />);
 
     expect(container.querySelector('.mobile-city-summary')).toBeTruthy();
-    expect(container.querySelector('button.mobile-city-detail-toggle')?.textContent).toContain('展開防務細節');
+    const note = container.querySelector('.mobile-city-note') as HTMLElement;
+    const detailToggle = container.querySelector('button.mobile-city-detail-toggle') as HTMLButtonElement;
+    expect(detailToggle.textContent).toContain('展開防務細節');
+    expect(getComputedStyle(note).fontSize).toBe('16px');
+    expect(getComputedStyle(detailToggle).minHeight).toBe('44px');
   });
 });

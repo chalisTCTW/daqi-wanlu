@@ -888,6 +888,35 @@
   }
 }
 
+/* 行動戰略佈局不沿用早期「縮小整個桌面面板」規則；主要閱讀內容維持 16px。 */
+@media (max-width: 1024px) and (orientation: landscape) {
+  .mobile-strategic-layout .mobile-city-detail-panel,
+  .mobile-strategic-layout .mobile-capital-panel,
+  .mobile-strategic-layout .mobile-diplomacy-panel,
+  .mobile-strategic-layout .mobile-battle-report-card,
+  .mobile-strategic-layout .mobile-command-confirm-card {
+    font-size: 16px !important;
+    line-height: 1.5;
+  }
+
+  .mobile-strategic-layout .mobile-city-detail-panel p,
+  .mobile-strategic-layout .mobile-city-detail-panel li,
+  .mobile-strategic-layout .mobile-capital-panel p,
+  .mobile-strategic-layout .mobile-capital-panel li,
+  .mobile-strategic-layout .mobile-diplomacy-panel p,
+  .mobile-strategic-layout .mobile-battle-report-card p {
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+  }
+
+  .mobile-strategic-layout .mobile-city-detail-panel button,
+  .mobile-strategic-layout .mobile-capital-panel button,
+  .mobile-strategic-layout .mobile-diplomacy-panel button,
+  .mobile-strategic-layout .mobile-battle-report-card button {
+    min-height: 44px !important;
+  }
+}
+
 /* 教學操作目標：靜態可辨識的金色輪廓配合低頻閃爍，提示但不遮擋操作。 */
 @keyframes tutorialBlink {
   0%, 100% {

@@ -10,6 +10,7 @@ import GameMap from "./pages/GameMap";
 import React, { useEffect, useRef, useState } from "react";
 import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
 import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from "./lib/mobilePreferences";
+import { STRATEGIC_LAYOUT_STORAGE_KEY } from "./hooks/useStrategicLayout";
 
 const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_e03e1d40.mp3';
 export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
@@ -73,9 +74,26 @@ function GameRouter() {
   </>;
 }
 
+/** 僅供本機 UI 驗證；production build 不掛載此路由。 */
+function DevMobileStrategicPreview() {
+  const { state, dispatch } = useGame();
+
+  useEffect(() => {
+    window.localStorage.setItem(STRATEGIC_LAYOUT_STORAGE_KEY, 'mobile');
+    if (state.phase === 'menu') dispatch({ type: 'START_GAME', factionId: 'xiao', era: 'tianming' });
+  }, [dispatch, state.phase]);
+
+  return state.phase === 'menu' ? null : <GameMap />;
+}
+
 function Router() {
   return (
     <Switch>
+      {import.meta.env.DEV && <Route path={"/__mobile-preview"} component={() => (
+        <GameProvider>
+          <DevMobileStrategicPreview />
+        </GameProvider>
+      )} />}
       <Route path={"/"} component={() => (
         <GameProvider>
           <GameRouter />

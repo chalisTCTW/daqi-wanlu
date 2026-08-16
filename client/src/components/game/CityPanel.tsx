@@ -24,7 +24,7 @@ export function getStationedArmies<T extends { factionId: string; stationedAt?: 
   );
 }
 
-export function CityPanel({ cityId }: { cityId: string }) {
+export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraTalents = getEraTalents(state.era);
   const city = state.cities[cityId];
@@ -94,18 +94,21 @@ export function CityPanel({ cityId }: { cityId: string }) {
   const canUseDefenseTactics = true; // 守城計謀任何人都能使用
 
   return (
-    <div style={{
-      position: 'absolute',
-      right: 20,
-      top: 70,
-      width: 300,
-      maxHeight: 'calc(100vh - 100px)',
+    <div className={mobile ? 'mobile-city-detail-panel' : undefined} style={{
+      position: mobile ? 'fixed' : 'absolute',
+      right: mobile ? 0 : 20,
+      top: mobile ? 0 : 70,
+      left: mobile ? 0 : undefined,
+      bottom: mobile ? 0 : undefined,
+      width: mobile ? '100%' : 300,
+      maxHeight: mobile ? '100%' : 'calc(100vh - 100px)',
       overflowY: 'auto',
       background: 'rgba(10,10,20,0.95)',
       border: `1px solid ${faction?.color || '#666'}`,
-      borderRadius: 8,
-      padding: 16,
-      zIndex: 50,
+      borderRadius: mobile ? 0 : 8,
+      padding: mobile ? 'max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom))' : 16,
+      boxSizing: 'border-box',
+      zIndex: mobile ? 260 : 50,
       backdropFilter: 'blur(8px)',
       boxShadow: `0 0 20px ${faction?.color || '#666'}33`,
       fontFamily: "'Noto Serif TC', 'STKaiti', 'KaiTi', serif",

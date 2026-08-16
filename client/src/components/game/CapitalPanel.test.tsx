@@ -7,13 +7,14 @@ import { FACTIONS, POLICY_TREES, TALENTS } from '../../../../shared/gameData';
 
 const { gameContextMock } = vi.hoisted(() => ({ gameContextMock: { current: null as any } }));
 
-vi.mock('../../contexts/GameContext', () => ({
-  useGame: () => gameContextMock.current,
-}));
+vi.mock('../../contexts/GameContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../contexts/GameContext')>();
+  return { ...actual, useGame: () => gameContextMock.current };
+});
 
 import { CAPITAL_PANEL_GROUP_LABELS, CapitalPanel, PolicyDetailDialog } from './CapitalPanel';
 
-function buildCapitalTestState(capitalPanelTab: 'jifu' | 'policy') {
+function buildCapitalTestState(capitalPanelTab: 'jifu' | 'policy' | 'court'): any {
   const player = {
     id: 'han', name: FACTIONS.han.name, ruler: FACTIONS.han.ruler, color: FACTIONS.han.color,
     cities: ['E-1'], capital: 'E-1', food: 60000, nationalPower: 72,
@@ -102,5 +103,55 @@ describe('CapitalPanel 都城分組與政策樹互動', () => {
     expect(screen.getByText('消耗成本：', { exact: false })).toBeTruthy();
     expect(screen.getByText('指派朝臣（依智略排序；僅限已任官朝臣，執行期間不可處理其他任務）')).toBeTruthy();
     expect(screen.getByRole('option', { name: new RegExp(matchingTalent.name) })).toBeTruthy();
+  });
+});
+
+describe('CapitalPanel 行動端重大決策確認', () => {
+  it('僭越必須先顯示資格、成本與後果，再發出既有 action', () => {
+    const state = buildCapitalTestState('jifu');
+    state.hegemonyState = { hegemonId: null, rankLeaderId: 'han' };
+    const dispatch = vi.fn();
+    gameContextMock.current = { state, dispatch };
+    render(<CapitalPanel mobile />);
+
+    fireEvent.click(screen.getByText('僭越'));
+    expect(screen.getByText('第 2 步：確認重大決策')).toBeTruthy();
+    expect(screen.getByText('詔告天下，正式僭越')).toBeTruthy();
+    expect(screen.getByText('前置條件')).toBeTruthy();
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'PROCLAIM_HEGEMONY' });
+
+    fireEvent.click(screen.getByText('確認僭越'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'PROCLAIM_HEGEMONY' });
+  });
+
+  it('解鎖客卿與驅逐人才均先經確認卡才觸發 action', () => {
+    const guestState = buildCapitalTestState('jifu');
+    guestState.capitalPanelTab = 'court';
+    guestState.guestOfficerSlots = 2;
+    guestState.completedPolicies = { han: ['p1', 'p2', 'p3', 'p4', 'p5'] } as any;
+    const guestDispatch = vi.fn();
+    gameContextMock.current = { state: guestState, dispatch: guestDispatch };
+    const { unmount } = render(<CapitalPanel mobile />);
+
+    fireEvent.click(screen.getByText('解鎖客卿'));
+    expect(screen.getByText(/解鎖第 3 席客卿/)).toBeTruthy();
+    fireEvent.click(screen.getByText('確認解鎖'));
+    expect(guestDispatch).toHaveBeenCalledWith({ type: 'UNLOCK_GUEST_OFFICER', factionId: 'han' });
+    unmount();
+
+    const talent = TALENTS.find((candidate) => candidate.faction === 'han')!;
+    const expelState = buildCapitalTestState('jifu');
+    expelState.capitalPanelTab = 'court';
+    expelState.courtTalents = { han: [{ talentId: talent.id, role: 'idle' }] };
+    expelState.recruitedTalents = { [talent.id]: talent };
+    const expelDispatch = vi.fn();
+    gameContextMock.current = { state: expelState, dispatch: expelDispatch };
+    render(<CapitalPanel mobile />);
+
+    fireEvent.click(screen.getByText('禮賢館（1）'));
+    fireEvent.click(screen.getByText('驅逐'));
+    expect(screen.getByText(new RegExp(`驅逐「${talent.name}」`))).toBeTruthy();
+    fireEvent.click(screen.getByText('確認驅逐'));
+    expect(expelDispatch).toHaveBeenCalledWith({ type: 'EXPEL_IDLE_TALENT', factionId: 'han', talentId: talent.id });
   });
 });

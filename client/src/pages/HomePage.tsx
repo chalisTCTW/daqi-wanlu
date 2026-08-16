@@ -5,6 +5,8 @@ import { ERAS, getEraConfig } from '../../../shared/gameData';
 import FactionSelect from './FactionSelect';
 import PrologueSequence from '../components/PrologueSequence';
 import { clearPendingSaveLoad, consumeInterruptedSaveLoad, LOAD_FAILURE_MESSAGE, markPendingSaveLoad, parseLoadableGameSnapshot } from '../lib/saveLoadGuard';
+import { FONT_SCALE_STORAGE_KEY, MUSIC_VOLUME_CHANGE_EVENT, MUSIC_VOLUME_STORAGE_KEY, readFontScale, readMusicVolume, saveNumberPreference } from '../lib/mobilePreferences';
+import { useStrategicLayout } from '../hooks/useStrategicLayout';
 
 const BG_IMAGE = '/manus-storage/ukiyoe-bg_743b3c25.png';
 const MENU_BACKGROUND_VIDEO = '/manus-storage/daqigame-menu-background_aa77ba61.mp4';
@@ -45,6 +47,7 @@ type View = 'home' | 'login' | 'register' | 'login-for-load' | 'prologue' | 'era
 
 export default function HomePage() {
   const { state, dispatch } = useGame();
+  const { preference, setPreference } = useStrategicLayout();
   const [view, setView] = useState<View>('home');
   const [cloudVisible, setCloudVisible] = useState(false);
   const [pendingView, setPendingView] = useState<View | null>(null);
@@ -70,6 +73,10 @@ export default function HomePage() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
+  const [showNews, setShowNews] = useState(false);
+  const [fontScale, setFontScale] = useState(readFontScale);
+  const [musicVolume, setMusicVolume] = useState(readMusicVolume);
 
   const loginMutation = trpc.player.login.useMutation();
   const registerMutation = trpc.player.register.useMutation();
@@ -77,6 +84,18 @@ export default function HomePage() {
   // saves.list uses game_session cookie for auth, not playerId
   // Always enable so saves show up after login
   const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0 });
+
+  useEffect(() => {
+    const normalizedScale = Math.min(130, Math.max(85, fontScale));
+    document.documentElement.style.setProperty('--daqi-font-scale', String(normalizedScale / 100));
+    saveNumberPreference(FONT_SCALE_STORAGE_KEY, normalizedScale);
+  }, [fontScale]);
+
+  useEffect(() => {
+    const normalizedVolume = Math.min(1, Math.max(0, musicVolume));
+    saveNumberPreference(MUSIC_VOLUME_STORAGE_KEY, normalizedVolume);
+    window.dispatchEvent(new CustomEvent(MUSIC_VOLUME_CHANGE_EVENT, { detail: { volume: normalizedVolume } }));
+  }, [musicVolume]);
 
   // 讀檔 dispatch 後若工作階段意外重載，回到可恢復的選檔畫面而非靜默首頁。
   useEffect(() => {
@@ -248,6 +267,58 @@ export default function HomePage() {
               開始新存檔
             </button>
           </div>
+          <div className="home-mobile-utility-links" aria-label="手機版輔助入口">
+            <button onClick={() => setShowSettings(true)}>設定</button>
+            <button onClick={() => setShowNews(true)}>更新快訊</button>
+          </div>
+          {showSettings && (
+            <div className="home-utility-scrim" onClick={() => setShowSettings(false)}>
+              <section className="home-utility-panel" role="dialog" aria-modal="true" aria-labelledby="mobile-settings-title" onClick={(event) => event.stopPropagation()}>
+                <header>
+                  <div><small>行動遊戲偏好</small><h2 id="mobile-settings-title">設定</h2></div>
+                  <button className="home-utility-close" onClick={() => setShowSettings(false)} aria-label="關閉設定">×</button>
+                </header>
+                <label className="home-setting-field">
+                  <span>字體大小 <b>{fontScale}%</b></span>
+                  <input type="range" min="85" max="130" step="5" value={fontScale} onChange={(event) => setFontScale(Number(event.target.value))} />
+                  <small>此設定會保留在目前裝置，讓行動版文字能依閱讀需求調整。</small>
+                </label>
+                <label className="home-setting-field">
+                  <span>音樂音量 <b>{Math.round(musicVolume * 100)}%</b></span>
+                  <input type="range" min="0" max="1" step="0.05" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} />
+                  <small>會立即套用至首頁、序幕與遊戲內背景音樂。</small>
+                </label>
+                <fieldset className="home-setting-field">
+                  <legend>介面佈局</legend>
+                  <div className="home-layout-options">
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'auto'} onChange={() => setPreference('auto')} /> 自動建議</label>
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'mobile'} onChange={() => setPreference('mobile')} /> 行動戰略佈局</label>
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'desktop'} onChange={() => setPreference('desktop')} /> 桌面佈局</label>
+                  </div>
+                  <small>自動建議僅在約 640–1023px 的橫向可視區域採用行動戰略佈局；您可隨時手動覆寫。</small>
+                </fieldset>
+                <section className="home-account-binding-status" aria-label="帳號綁定狀態">
+                  <div><strong>Google 帳號</strong><span>尚未設定 OAuth 連結</span></div>
+                  <div><strong>Facebook 帳號</strong><span>尚未設定 OAuth 連結</span></div>
+                  <p>此副本目前只提供既有的玩家帳號登入。Google 與 Facebook 綁定必須先完成供應商 OAuth、隱私政策與上架設定，尚未將未設定的帳號誤示為已綁定。</p>
+                </section>
+              </section>
+            </div>
+          )}
+          {showNews && (
+            <div className="home-utility-scrim" onClick={() => setShowNews(false)}>
+              <section className="home-utility-panel" role="dialog" aria-modal="true" aria-labelledby="update-news-title" onClick={(event) => event.stopPropagation()}>
+                <header>
+                  <div><small>版本與公告</small><h2 id="update-news-title">更新快訊</h2></div>
+                  <button className="home-utility-close" onClick={() => setShowNews(false)} aria-label="關閉更新快訊">×</button>
+                </header>
+                <article className="home-news-empty">
+                  <strong>公告欄已準備就緒</strong>
+                  <p>未來將在此集中呈現版本更新、平衡調整、活動資訊與維護通知。目前尚無新的手機版公告。</p>
+                </article>
+              </section>
+            </div>
+          )}
         </div>
       </div>
     );

@@ -11,6 +11,9 @@ import { SidePanels, NationInfoPanel } from '../components/game/SidePanels';
 import { BuildToolbar } from '../components/game/BuildToolbar';
 import { CourtPanel } from '../components/game/CourtPanel';
 import { CapitalPanel } from '../components/game/CapitalPanel';
+import { MobileStrategicHud } from '../components/game/MobileStrategicHud';
+import { MobileCitySummary } from '../components/game/MobileCitySummary';
+import { useStrategicLayout } from '../hooks/useStrategicLayout';
 
 /** 將既有使用者的舊版介面縮放偏好遷移至目前的 150% 可讀性基準。 */
 export function resolveGameUiScale(savedValue: string | null): number {
@@ -344,6 +347,7 @@ function bezierMidpoint(x1: number, y1: number, cpX: number, cpY: number, x2: nu
 
 export default function GameMap() {
   const { state, dispatch } = useGame();
+  const { isStrategicLayout } = useStrategicLayout();
   const eraFactions = getEraConfig(state.era).factions;
   const eraTalents = getEraTalents(state.era);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -353,6 +357,8 @@ export default function GameMap() {
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [selectedVillageId, setSelectedVillageId] = useState<string | null>(null);
+  const [mobileCommandTargetId, setMobileCommandTargetId] = useState<string | null>(null);
+  const [mobileCityDetailOpen, setMobileCityDetailOpen] = useState(false);
   const [uiScale, setUiScale] = useState<number>(() => {
     try {
       // 既有預設為 75%，會使天下大事與都城等全域操作文字過小。
@@ -383,6 +389,10 @@ export default function GameMap() {
     window.addEventListener('resize', fitMap);
     return () => window.removeEventListener('resize', fitMap);
   }, []);
+
+  useEffect(() => {
+    setMobileCityDetailOpen(false);
+  }, [state.selectedNodeId]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button === 0) {
@@ -513,11 +523,16 @@ export default function GameMap() {
     }
     const city = state.cities[nodeId];
     if (city) {
+      const selectedArmy = state.selectedArmyId ? state.armies[state.selectedArmyId] : null;
+      if (isStrategicLayout && selectedArmy?.factionId === state.playerFactionId) {
+        setMobileCommandTargetId(nodeId);
+        return;
+      }
       // 一律先開啟城池面板：首都與一般城池享有一致的攻城功能。
       // 國情與外交仍可由城池面板的「查看國情與外交」入口進入。
       dispatch({ type: 'SELECT_NODE', nodeId });
     }
-  }, [state.cities, state.factions, state.playerFactionId, dispatch]);
+  }, [state.cities, state.factions, state.playerFactionId, state.selectedArmyId, state.armies, isStrategicLayout, dispatch]);
 
   const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
   const activeTutorialStep = state.activeTutorial
@@ -578,7 +593,10 @@ export default function GameMap() {
       <div
         ref={containerRef}
         className="absolute inset-0 overflow-hidden cursor-grab"
-        style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+        style={{
+          cursor: isDragging ? 'grabbing' : 'grab',
+          inset: isStrategicLayout ? '52px 0 72px' : 0,
+        }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -1216,6 +1234,46 @@ export default function GameMap() {
             );
           })}
 
+          {/* 駐守中的我方部隊：行動戰略佈局讓玩家可直接點選後下令。 */}
+          {isStrategicLayout && Object.values(state.armies)
+            .filter((army) => army.factionId === state.playerFactionId && !army.isMoving && !Object.values(state.battles).some((battle) => battle.armyId === army.id && battle.status !== 'retreating'))
+            .map((army, index) => {
+              const stationedNode = army.stationedAt ? MAP_NODES[army.stationedAt] : undefined;
+              if (!stationedNode) return null;
+              const isSelected = state.selectedArmyId === army.id;
+              return (
+                <button
+                  key={`mobile-stationed-${army.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMobileCommandTargetId(null);
+                    dispatch({ type: 'SELECT_ARMY', armyId: army.id });
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: stationedNode.x * scale - 21 + (index % 2) * 10,
+                    top: stationedNode.y * scale - 52 - (index % 3) * 8,
+                    width: 42,
+                    height: 42,
+                    borderRadius: '50%',
+                    border: isSelected ? '3px solid #ffe17c' : '2px solid #f0d29a',
+                    background: isSelected ? 'rgba(140, 95, 32, 0.95)' : 'rgba(25, 35, 58, 0.92)',
+                    color: '#fff6d9',
+                    zIndex: 35,
+                    cursor: 'pointer',
+                    fontFamily: "'Noto Sans TC', sans-serif",
+                    fontWeight: 900,
+                    fontSize: 12,
+                    boxShadow: isSelected ? '0 0 0 4px rgba(255, 217, 113, 0.32), 0 4px 12px rgba(0,0,0,.55)' : '0 4px 10px rgba(0,0,0,.48)',
+                  }}
+                  aria-label={`選取${army.name}`}
+                >
+                  軍
+                  <span style={{ display: 'block', fontSize: 8, lineHeight: 1, marginTop: 1 }}>{formatK(Math.floor(army.troops))}</span>
+                </button>
+              );
+            })}
+
           {/* Army Inspection Panel */}
           {state.selectedArmyId && (() => {
             const army = state.armies[state.selectedArmyId];
@@ -1452,19 +1510,24 @@ export default function GameMap() {
       <div
         className="game-ui-scale-layer"
         style={{
-          '--game-ui-scale': uiScale / 100,
-          width: `calc(100% / ${uiScale / 100})`,
-          height: `calc(100% / ${uiScale / 100})`,
+          '--game-ui-scale': isStrategicLayout ? 1 : uiScale / 100,
+          width: isStrategicLayout ? '100%' : `calc(100% / ${uiScale / 100})`,
+          height: isStrategicLayout ? '100%' : `calc(100% / ${uiScale / 100})`,
         } as CSSProperties}
       >
-      <TopBar />
+      {isStrategicLayout ? (
+        <MobileStrategicHud commandTargetId={mobileCommandTargetId} onClearCommandTarget={() => setMobileCommandTargetId(null)} />
+      ) : (
+        <TopBar />
+      )}
 
+      <div className={isStrategicLayout ? 'mobile-event-layer' : undefined}>
       {/* 攻城通知彈窗 */}
       {state.pendingSiegeNotification && (() => {
         const notif = state.pendingSiegeNotification;
         const targetFaction = state.factions[state.cities[notif.targetNodeId]?.factionId || ''];
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute',
             top: '50%',
             left: '50%',
@@ -1564,7 +1627,7 @@ export default function GameMap() {
         const victory = notif.outcome === 'victory';
         const color = victory ? '#66d98a' : '#ff7575';
         return (
-          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 390, background: 'rgba(10,10,20,0.98)', border: `2px solid ${color}`, borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: `0 0 40px ${color}44`, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 390, background: 'rgba(10,10,20,0.98)', border: `2px solid ${color}`, borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: `0 0 40px ${color}44`, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 22, color, fontWeight: 'bold', marginBottom: 8 }}>{victory ? '野外交戰勝利' : '野外交戰失利'}</div>
               <div style={{ fontSize: 14, color: '#e8d5b7', lineHeight: 1.7 }}>我方「{notif.armyName}」{victory ? '擊退敵軍' : '遭敵軍擊退'}。</div>
@@ -1586,7 +1649,7 @@ export default function GameMap() {
         const victory = notif.outcome === 'victory';
         const color = victory ? '#d9aa54' : '#e87878';
         return (
-          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 400, background: 'rgba(10,10,20,0.98)', border: `2px solid ${color}`, borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: `0 0 40px ${color}44`, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 400, background: 'rgba(10,10,20,0.98)', border: `2px solid ${color}`, borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)', boxShadow: `0 0 40px ${color}44`, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 22, color, fontWeight: 'bold', marginBottom: 8 }}>{victory ? '攻城告捷' : '攻城受挫'}</div>
               <div style={{ fontSize: 14, color: '#e8d5b7', lineHeight: 1.7 }}>{attacker?.name || '攻方'}的「{notif.attackerArmyName}」{victory ? '攻下' : '未能攻下'}{defender?.name || '守方'}的「{notif.targetName}」{notif.targetKind === 'pass' ? '關隘' : '城池'}。</div>
@@ -1678,7 +1741,7 @@ export default function GameMap() {
         };
         const color = diploColors[notif.diploType] || '#c4b89a';
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
             width: 400, background: 'rgba(10,10,20,0.98)', border: `2px solid ${color}`,
             borderRadius: 10, padding: 20, zIndex: 200, backdropFilter: 'blur(12px)',
@@ -1755,7 +1818,7 @@ export default function GameMap() {
         const oldHegemon = notif.oldHegemonId ? state.factions[notif.oldHegemonId] : null;
         if (!newHegemon) return null;
         return (
-          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 420, background: 'rgba(16,12,22,.98)', border: '2px solid #d1ad55', borderRadius: 10, padding: 20, zIndex: 230, boxShadow: '0 0 40px rgba(209,173,85,.25)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 420, background: 'rgba(16,12,22,.98)', border: '2px solid #d1ad55', borderRadius: 10, padding: 20, zIndex: 230, boxShadow: '0 0 40px rgba(209,173,85,.25)', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}><div style={{ fontSize: 23, color: '#ecd488', fontWeight: 'bold', marginBottom: 8 }}>天下易主</div><div style={{ color: '#dbceb6', fontSize: 14, lineHeight: 1.8 }}>{oldHegemon ? <>原霸主<strong style={{ color: '#e8bf75' }}>「{oldHegemon.name}」</strong>國力已不及群雄。</> : '列國國力評比已定。'}<br /><strong style={{ color: newHegemon.color }}>「{newHegemon.name}」</strong>以國力 <strong style={{ color: '#ecd488' }}>{(newHegemon.nationalPower || 0).toFixed(1)}</strong> 成為新任霸主。{(notif.forcedWarFactionIds || []).length > 0 && <><br /><span style={{ color: '#ffb09b', fontSize: 12 }}>原霸主及其前附庸已就此向我國宣戰。</span></>}</div></div>
             <button onClick={() => dispatch({ type: 'DISMISS_HEGEMON_CHANGE_NOTIFICATION' })} style={{ width: '100%', padding: '10px 16px', background: '#4f3c1f', border: '1px solid #d1ad55', borderRadius: 6, color: '#f5dfa0', cursor: 'pointer', fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>謹記天下大勢</button>
           </div>
@@ -1849,7 +1912,7 @@ export default function GameMap() {
         if (!faction) return null;
         const title = notif.gender === 'male' ? '宗府誕下公子' : '宗府誕下公主';
         return (
-          <div style={{
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
             position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
             width: 400, background: 'rgba(10,10,20,0.98)', border: '2px solid #d28e70',
             borderRadius: 10, padding: 20, zIndex: 220, backdropFilter: 'blur(12px)',
@@ -1868,9 +1931,14 @@ export default function GameMap() {
           </div>
         );
       })()}
+      </div>
       {/* Side panels */}
       {state.selectedNodeId && state.cities[state.selectedNodeId] && (
-        <CityPanel cityId={state.selectedNodeId} />
+        isStrategicLayout && !mobileCityDetailOpen ? (
+          <MobileCitySummary cityId={state.selectedNodeId} onOpenDetail={() => setMobileCityDetailOpen(true)} />
+        ) : (
+          <CityPanel cityId={state.selectedNodeId} mobile={isStrategicLayout} />
+        )
       )}
       {state.selectedFarmId && state.farms[state.selectedFarmId] && (
         <FarmPanel farmId={state.selectedFarmId} />
@@ -1879,15 +1947,15 @@ export default function GameMap() {
         <PassPanel passId={state.selectedPassId} />
       )}
       {state.selectedFactionCapital && (
-        <DiplomacyPanel capitalNodeId={state.selectedFactionCapital} />
+        <DiplomacyPanel capitalNodeId={state.selectedFactionCapital} mobile={isStrategicLayout} />
       )}
 
       {state.showCourtPanel && <CourtPanel />}
-      {state.showCapitalPanel && <CapitalPanel />}
+      {state.showCapitalPanel && <CapitalPanel mobile={isStrategicLayout} />}
 
-      <SidePanels />
-      <NationInfoPanel />
-      <BuildToolbar />
+      {!isStrategicLayout && <SidePanels />}
+      {!isStrategicLayout && <NationInfoPanel />}
+      {!isStrategicLayout && <BuildToolbar />}
 
       {/* 野村面板 */}
       {selectedVillageId && state.villages[selectedVillageId] && (

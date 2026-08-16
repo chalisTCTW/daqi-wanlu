@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { GAME_CONSTANTS, getEraTalents, MAP_NODES } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
@@ -19,7 +19,7 @@ const ACTION_DETAILS: Record<ConfirmAction, { label: string; duration: string; c
   borrowTroops: { label: '借兵', duration: '2 個月', cost: '自訂請求量；最高成功率 20%', needsMinister: true },
 };
 
-export function DiplomacyPanel({ capitalNodeId }: { capitalNodeId: string }) {
+export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraTalents = getEraTalents(state.era);
   const [pendingAction, setPendingAction] = useState<ConfirmAction | null>(null);
@@ -28,6 +28,7 @@ export function DiplomacyPanel({ capitalNodeId }: { capitalNodeId: string }) {
   const [troopsOffer, setTroopsOffer] = useState(0);
   const [passageFood, setPassageFood] = useState(1000);
   const [requestAmount, setRequestAmount] = useState(5000);
+  const [mobileStep, setMobileStep] = useState<'overview' | 'actions'>('overview');
 
   const node = MAP_NODES[capitalNodeId];
   const targetFaction = Object.values(state.factions).find((f) => f.capital === capitalNodeId);
@@ -104,13 +105,57 @@ export function DiplomacyPanel({ capitalNodeId }: { capitalNodeId: string }) {
   );
   const diploLabel: Record<string, string> = { peace: '求和', breakAlliance: '斷交', alliance: '結盟', befriend: '示好', break: '斷交', passage: '借道', withdrawPassage: '撤回借道', war: '宣戰', vassalRequest: '自請入朝', dominate: '威服', borrowFood: '借糧', borrowTroops: '借兵' };
   const isBusy = (id: string) => Boolean(state.talentAssignments[id]);
+  const pendingCondition = pendingAction === 'war'
+    ? '雙方目前未交戰、未同盟且不在休戰期。'
+    : pendingAction === 'alliance'
+      ? '雙方未交戰、尚未同盟，且好感度至少為 60。'
+      : pendingAction === 'peace'
+        ? '雙方目前處於交戰狀態。'
+        : pendingAction === 'passage'
+          ? '雙方未交戰，且我方須能負擔提出的送糧。'
+          : pendingAction === 'withdrawPassage'
+            ? '借道已滿六個月、好感度低於 30，且雙方非同盟或附庸。'
+            : pendingAction === 'dominate'
+              ? '我國為霸主，目標尚未附庸他國，且目標不是我國。'
+              : pendingAction === 'vassalRequest'
+                ? '我國未附庸、目標為霸主，且我方至少持有 5,000 糧草。'
+                : pendingAction === 'befriend'
+                  ? '雙方未交戰，且我方至少持有 2,000 糧草。'
+                  : pendingAction === 'break'
+                    ? '雙方目前維持同盟關係。'
+                    : pendingAction === 'borrowFood' || pendingAction === 'borrowTroops'
+                      ? '我國目前為目標政權附庸，且選定朝臣未被其他任務占用。'
+                      : '選定朝臣必須未被其他任務占用，且目前外交狀態允許此命令。';
+  const pendingConsequence = pendingAction === 'war'
+    ? '將派遣使臣宣戰，完成後兩國進入交戰，既有同盟不可直接維持。'
+    : pendingAction === 'alliance'
+      ? '將派遣使臣提議結盟；同意後雙方共享同盟關係並可進一步協作。'
+      : pendingAction === 'peace'
+        ? '將派遣使臣提出和談條件；同意後雙方進入休戰冷卻，暫不可重新宣戰。'
+        : pendingAction === 'passage'
+          ? '將派遣使臣申請借道；同意後我軍可經對方城池與道路行軍。'
+          : pendingAction === 'withdrawPassage'
+            ? '將派遣使臣撤回借道；完成後我軍不得再以原借道路線通行。'
+            : pendingAction === 'break'
+              ? '將派遣使臣斷絕同盟；完成後雙方不再享有同盟協作與互相借道。'
+              : pendingAction === 'vassalRequest'
+                ? '將派遣使臣請求入朝；若成功，我國成為目標霸主的附庸。'
+                : pendingAction === 'dominate'
+                  ? '將派遣使臣要求威服；若成功，目標政權將成為我國附庸。'
+                  : pendingAction === 'borrowFood'
+                    ? '將派遣使臣向霸主請求糧草；是否取得資源依成功率判定。'
+                    : pendingAction === 'borrowTroops'
+                      ? '將派遣使臣向霸主請求兵馬；是否取得預備兵依成功率判定。'
+                      : '將派遣選定朝臣執行交涉；結果與持續時間依本次外交命令判定。';
 
   return <>
-    <div style={{ position: 'absolute', right: 20, top: 70, width: 315, maxHeight: '80vh', overflowY: 'auto', background: 'rgba(10,10,20,0.96)', border: `1px solid ${targetFaction.color}`, borderRadius: 8, padding: 16, zIndex: 50, backdropFilter: 'blur(8px)', boxShadow: `0 0 20px ${targetFaction.color}33`, fontFamily: "'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
+    <div className={mobile ? 'mobile-diplomacy-panel' : undefined} style={{ position: mobile ? 'fixed' : 'absolute', inset: mobile ? 0 : undefined, right: mobile ? 0 : 20, top: mobile ? 0 : 70, width: mobile ? '100%' : 315, maxHeight: mobile ? '100%' : '80vh', overflowY: 'auto', background: 'rgba(10,10,20,0.96)', border: `1px solid ${targetFaction.color}`, borderRadius: mobile ? 0 : 8, padding: mobile ? 'max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom))' : 16, boxSizing: 'border-box', zIndex: mobile ? 270 : 50, backdropFilter: 'blur(8px)', boxShadow: `0 0 20px ${targetFaction.color}33`, fontFamily: "'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <div><h3 style={{ color: '#fff', fontSize: 18, fontWeight: 'bold', margin: 0 }}>{targetFaction.name}</h3><div style={{ color: '#8a8070', fontSize: 11 }}>首都：{node.name} · 難度{'★'.repeat(targetFaction.difficulty)}</div></div>
         <button onClick={() => dispatch({ type: 'SELECT_FACTION_CAPITAL', nodeId: null })} style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 18 }}>✕</button>
       </div>
+      {mobile && <div className="mobile-diplomacy-step"><span>{mobileStep === 'overview' ? '第 1 步：查看國情、關係與限制' : '第 2 步：選擇外交行動'}</span><small>{mobileStep === 'overview' ? '確認關係與休戰狀態後，再前往行動頁。' : '選取命令後，將先顯示成本、時間、朝臣與後果。'}</small></div>}
+      {(!mobile || mobileStep === 'overview') && <>
       <div style={{ marginBottom: 12, padding: 8, background: '#1a1a2e', borderRadius: 4 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#8a8070', fontSize: 11 }}>好感度</span><span style={{ color: relationColor, fontSize: 13, fontWeight: 'bold' }}>{relation}（{relationLevel}）</span></div>
         <div style={{ height: 6, background: '#333', borderRadius: 3, overflow: 'hidden' }}><div style={{ height: '100%', width: `${relation}%`, background: relationColor, borderRadius: 3 }} /></div>
@@ -121,6 +166,8 @@ export function DiplomacyPanel({ capitalNodeId }: { capitalNodeId: string }) {
         <div style={{ color: '#d4a85a' }}>糧草：{formatK(Math.floor(targetFaction.food))}</div><div style={{ color: '#c4c4d4' }}>中央軍：{formatK(centralTroops)}</div><div style={{ color: '#8a8070' }}>城池：{targetFaction.cities.length}</div>
         {isAlly && <div style={{ color: '#4a9', marginTop: 4 }}>同盟關係</div>}{isAtWar && <div style={{ color: '#e44', marginTop: 4 }}>交戰中</div>}{!isAtWar && isInTruce && <div style={{ color: '#72a6d8', marginTop: 4 }}>休戰尚餘約 {truceMonthsRemaining} 個月</div>}
       </div>
+      </>}
+      {(!mobile || mobileStep === 'actions') && <>
       <section style={{ marginBottom: 10 }}><h4 style={{ color: '#c4a35a', fontSize: 12, margin: '0 0 6px', borderBottom: '1px solid #333', paddingBottom: 4 }}>友好外交</h4><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
         {actionButton('示好', 'befriend', !isAtWar && playerFaction.food >= 2000, '#7cc482')}{actionButton('結盟', 'alliance', !isAlly && !isAtWar && playerFaction.food >= GAME_CONSTANTS.ALLIANCE_COST && relation >= 60, '#8edb76')}{actionButton('求和', 'peace', isAtWar, '#78add8')}{actionButton('借道', 'passage', !isAtWar && playerFaction.food >= 0, '#86a8df')}{actionButton('撤回借道', 'withdrawPassage', canWithdrawPassage, '#ca8a6a')}
       </div></section>
@@ -131,11 +178,14 @@ export function DiplomacyPanel({ capitalNodeId }: { capitalNodeId: string }) {
         {actionButton('自請入朝', 'vassalRequest', canRequestVassal, '#b69ae7')}{actionButton('威服', 'dominate', canDominate, '#b69ae7')}{actionButton('借糧', 'borrowFood', canBorrow, '#9cbdde')}{actionButton('借兵', 'borrowTroops', canBorrow, '#9cbdde')}
       </div>{isPlayerHegemon && targetFaction.vassalOf === playerFaction.id && <div style={{ color: '#9380b9', fontSize: 10, marginTop: 6 }}>資源贈與請於稷府進行。</div>}</section>
       {diploInProgress.map((action) => <div key={action.id} style={{ marginTop: 8, background: '#1a1a2e', padding: 8, borderRadius: 4 }}><div style={{ color: '#c4a35a', fontSize: 11 }}>{diploLabel[action.type] || '外交'}進行中 {action.totalMonths ? `· 預計${action.totalMonths}個月` : ''}{action.envoyName || action.ministerId ? ` · ${action.envoyName || ministerName(action.ministerId!)}使臣` : ''}</div><div style={{ height: 4, background: '#333', borderRadius: 2, marginTop: 5 }}><div style={{ height: '100%', width: `${action.progress}%`, background: '#c4a35a', borderRadius: 2 }} /></div></div>)}
+      </>}
+      {mobile && <nav className="mobile-diplomacy-tabbar" aria-label="外交步驟"><button className={mobileStep === 'overview' ? 'is-active' : undefined} onClick={() => setMobileStep('overview')}>國情</button><button className={mobileStep === 'actions' ? 'is-active' : undefined} onClick={() => setMobileStep('actions')}>行動</button></nav>}
     </div>
-    {pendingAction && <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.68)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div role="dialog" aria-modal="true" style={{ width: 'min(430px, 100%)', background: '#15131f', border: '1px solid #c4a35a', borderRadius: 8, padding: 20, boxShadow: '0 14px 45px rgba(0,0,0,.6)', color: '#e8dfcf', fontFamily: "'Noto Serif TC', serif" }}>
+    {pendingAction && <div className={mobile ? 'mobile-command-confirm-scrim' : undefined} style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.68)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div className={mobile ? 'mobile-command-confirm-card' : undefined} role="dialog" aria-modal="true" style={{ width: 'min(430px, 100%)', background: '#15131f', border: '1px solid #c4a35a', borderRadius: 8, padding: 20, boxShadow: '0 14px 45px rgba(0,0,0,.6)', color: '#e8dfcf', fontFamily: "'Noto Serif TC', serif" }}>
+        {mobile && <small>第 3 步：確認外交命令</small>}
         <h3 style={{ margin: '0 0 12px', color: '#e4c37a' }}>{ACTION_DETAILS[pendingAction].label} · {targetFaction.name}</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '76px 1fr', gap: '8px 10px', padding: '10px 0', borderTop: '1px solid #40384e', borderBottom: '1px solid #40384e', fontSize: 13 }}><span style={{ color: '#9e93ac' }}>耗費</span><span>{ACTION_DETAILS[pendingAction].cost}</span><span style={{ color: '#9e93ac' }}>所需時間</span><span>{ACTION_DETAILS[pendingAction].duration}</span><span style={{ color: '#9e93ac' }}>派遣朝臣</span><select value={ministerId} onChange={(event) => setMinisterId(event.target.value)} style={{ background: '#0c0b12', color: '#e8dfcf', border: '1px solid #5a4b70', borderRadius: 4, padding: '5px 7px' }}><option value="">選擇朝臣</option>{ministers.map((minister) => { const talent = eraTalents.find((candidate) => candidate.id === minister.talentId) ?? state.recruitedTalents[minister.talentId]; const strategy = talent?.strategy ?? 0; const attrs = talent?.attrs?.join('') || '無'; return <option key={minister.talentId} value={minister.talentId} disabled={isBusy(minister.talentId)}>{ministerName(minister.talentId)}（智略{strategy}・{attrs}）{isBusy(minister.talentId) ? '（忙碌中）' : ''}</option>; })}</select></div>
+        <div style={{ display: 'grid', gridTemplateColumns: '76px 1fr', gap: '8px 10px', padding: '10px 0', borderTop: '1px solid #40384e', borderBottom: '1px solid #40384e', fontSize: 13 }}><span style={{ color: '#9e93ac' }}>前置條件</span><span>{pendingCondition}</span><span style={{ color: '#9e93ac' }}>耗費</span><span>{ACTION_DETAILS[pendingAction].cost}</span><span style={{ color: '#9e93ac' }}>所需時間</span><span>{ACTION_DETAILS[pendingAction].duration}</span><span style={{ color: '#9e93ac' }}>後果</span><span>{pendingConsequence}</span><span style={{ color: '#9e93ac' }}>派遣朝臣</span><select value={ministerId} onChange={(event) => setMinisterId(event.target.value)} style={{ background: '#0c0b12', color: '#e8dfcf', border: '1px solid #5a4b70', borderRadius: 4, padding: '5px 7px' }}><option value="">選擇朝臣</option>{ministers.map((minister) => { const talent = eraTalents.find((candidate) => candidate.id === minister.talentId) ?? state.recruitedTalents[minister.talentId]; const strategy = talent?.strategy ?? 0; const attrs = talent?.attrs?.join('') || '無'; return <option key={minister.talentId} value={minister.talentId} disabled={isBusy(minister.talentId)}>{ministerName(minister.talentId)}（智略{strategy}・{attrs}）{isBusy(minister.talentId) ? '（忙碌中）' : ''}</option>; })}</select></div>
         {(pendingAction === 'peace' || pendingAction === 'passage' || pendingAction === 'borrowFood' || pendingAction === 'borrowTroops') && <div style={{ marginTop: 12 }}>{pendingAction === 'peace' ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}><input type="number" value={foodOffer || ''} placeholder="糧草條件" onChange={(event) => setFoodOffer(Number(event.target.value) || 0)} style={{ background: '#0c0b12', color: '#e8dfcf', border: '1px solid #5a4b70', borderRadius: 4, padding: 7 }} /><input type="number" value={troopsOffer || ''} placeholder="兵馬條件" onChange={(event) => setTroopsOffer(Number(event.target.value) || 0)} style={{ background: '#0c0b12', color: '#e8dfcf', border: '1px solid #5a4b70', borderRadius: 4, padding: 7 }} /></div> : <label style={{ display: 'block', color: '#b8aec4', fontSize: 12 }}>{pendingAction === 'passage' ? '送出糧草' : '請求數量'}<input type="number" min={0} value={pendingAction === 'passage' ? passageFood : requestAmount} onChange={(event) => pendingAction === 'passage' ? setPassageFood(Number(event.target.value) || 0) : setRequestAmount(Number(event.target.value) || 0)} style={{ width: '100%', boxSizing: 'border-box', display: 'block', marginTop: 4, background: '#0c0b12', color: '#e8dfcf', border: '1px solid #5a4b70', borderRadius: 4, padding: 7 }} /></label>}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}><button onClick={closeConfirm} style={{ padding: '7px 14px', border: '1px solid #5c5666', background: '#282432', color: '#c7c0d0', borderRadius: 4, cursor: 'pointer' }}>取消</button><button onClick={submit} disabled={!ministerId || isBusy(ministerId)} style={{ padding: '7px 14px', border: '1px solid #c4a35a', background: '#684c24', color: '#ffe6a4', borderRadius: 4, cursor: !ministerId || isBusy(ministerId) ? 'not-allowed' : 'pointer', opacity: !ministerId || isBusy(ministerId) ? .5 : 1 }}>派遣並開始</button></div>
       </div>

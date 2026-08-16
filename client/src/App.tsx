@@ -9,6 +9,7 @@ import HomePage from "./pages/HomePage";
 import GameMap from "./pages/GameMap";
 import React, { useEffect, useRef, useState } from "react";
 import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
+import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from "./lib/mobilePreferences";
 
 const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_e03e1d40.mp3';
 export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
@@ -17,6 +18,7 @@ const GAME_MUSIC_VOLUME = 0.5;
 export function BackgroundMusic() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [prologueMusicActive, setPrologueMusicActive] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(readMusicVolume);
 
   useEffect(() => {
     const syncPrologueMusicState = (event: Event) => {
@@ -29,9 +31,18 @@ export function BackgroundMusic() {
   }, []);
 
   useEffect(() => {
+    const syncMusicVolume = (event: Event) => {
+      const requestedVolume = Number((event as CustomEvent<{ volume?: number }>).detail?.volume);
+      setMusicVolume(Number.isFinite(requestedVolume) ? Math.min(1, Math.max(0, requestedVolume)) : readMusicVolume());
+    };
+    window.addEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
+    return () => window.removeEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
+  }, []);
+
+  useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = GAME_MUSIC_VOLUME;
+    audio.volume = musicVolume;
     if (prologueMusicActive) {
       audio.pause();
       return;
@@ -44,7 +55,7 @@ export function BackgroundMusic() {
       window.removeEventListener('pointerdown', beginPlayback);
       window.removeEventListener('keydown', beginPlayback);
     };
-  }, [prologueMusicActive]);
+  }, [musicVolume, prologueMusicActive]);
 
   return <audio ref={audioRef} src={GAME_BACKGROUND_MUSIC} loop preload="auto" aria-hidden="true" data-testid="game-background-music" style={{ display: 'none' }} />;
 }

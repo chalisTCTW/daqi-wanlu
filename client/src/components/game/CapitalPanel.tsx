@@ -5,7 +5,7 @@ import { formatK } from '../../lib/utils';
 
 export const CAPITAL_PANEL_GROUP_LABELS = ['朝堂', '政策律令', '內閣'] as const;
 
-export function CapitalPanel() {
+export function CapitalPanel({ mobile = false }: { mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraFactions = getEraConfig(state.era).factions;
 
@@ -23,16 +23,18 @@ export function CapitalPanel() {
   const isTutorialTarget = (tab: typeof tutorialTargetTab) => tutorialTargetTab === tab;
 
   const panelStyle: React.CSSProperties = {
-    position: 'absolute',
-    top: 60,
-    left: '50%',
-    transform: 'translateX(-50%)',
-    width: 620,
-    maxHeight: '75vh',
+    position: mobile ? 'fixed' : 'absolute',
+    top: mobile ? 0 : 60,
+    left: mobile ? 0 : '50%',
+    transform: mobile ? 'none' : 'translateX(-50%)',
+    width: mobile ? '100%' : 620,
+    height: mobile ? '100%' : undefined,
+    maxHeight: mobile ? '100%' : '75vh',
     background: 'rgba(15,12,25,0.97)',
     border: '1px solid #c4a35a66',
-    borderRadius: 8,
-    padding: 20,
+    borderRadius: mobile ? 0 : 8,
+    padding: mobile ? 'max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom))' : 20,
+    boxSizing: 'border-box',
     // 教學提示保持可見，但都城內目前閃爍的操作目標必須永遠可點擊。
     zIndex: 210,
     backdropFilter: 'blur(12px)',
@@ -66,9 +68,12 @@ export function CapitalPanel() {
     color: '#9f8654', fontSize: 11, letterSpacing: 1.5, paddingRight: 3,
     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
   };
+  const mobileTabLabel: Record<typeof state.capitalPanelTab, string> = {
+    court: '朝堂', army: '軍府', academy: '學府', bureau: '計府', jifu: '稷府', policy: '政策', royal: '宗府',
+  };
 
   return (
-    <div style={panelStyle}>
+    <div className={mobile ? 'mobile-capital-panel' : undefined} style={panelStyle}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -93,27 +98,33 @@ export function CapitalPanel() {
         >✕</button>
       </div>
 
-      {/* 都城機構分類 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
-        <div style={tabGroupStyle}>
-          <span style={groupLabelStyle}>{CAPITAL_PANEL_GROUP_LABELS[0]}</span>
-          <button className={isTutorialTarget('court') ? 'tutorial-highlight' : undefined} data-tutorial-target="court" aria-describedby={isTutorialTarget('court') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'court')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'court' })}>朝堂</button>
+      {mobile ? (
+        <div className="mobile-capital-step" aria-label="行動端操作流程">
+          <span>第 2 步：檢視 <b>{mobileTabLabel[state.capitalPanelTab]}</b> 的條件與影響</span>
+          <small>完成此頁操作後，使用下方分頁前往下一項政務。</small>
         </div>
-        <div style={tabGroupStyle}>
-          <span style={groupLabelStyle}>{CAPITAL_PANEL_GROUP_LABELS[1]}</span>
-          <button className={isTutorialTarget('policy') ? 'tutorial-highlight' : undefined} data-tutorial-target="policy" aria-describedby={isTutorialTarget('policy') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'policy')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'policy' })}>政策律令</button>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
+          <div style={tabGroupStyle}>
+            <span style={groupLabelStyle}>{CAPITAL_PANEL_GROUP_LABELS[0]}</span>
+            <button className={isTutorialTarget('court') ? 'tutorial-highlight' : undefined} data-tutorial-target="court" aria-describedby={isTutorialTarget('court') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'court')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'court' })}>朝堂</button>
+          </div>
+          <div style={tabGroupStyle}>
+            <span style={groupLabelStyle}>{CAPITAL_PANEL_GROUP_LABELS[1]}</span>
+            <button className={isTutorialTarget('policy') ? 'tutorial-highlight' : undefined} data-tutorial-target="policy" aria-describedby={isTutorialTarget('policy') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'policy')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'policy' })}>政策律令</button>
+          </div>
+          <div style={{ ...tabGroupStyle, gridColumn: '1 / -1', justifyContent: 'center' }}>
+            <span style={{ ...groupLabelStyle, color: '#d0ae67' }}>{CAPITAL_PANEL_GROUP_LABELS[2]}</span>
+            <button className={isTutorialTarget('army') ? 'tutorial-highlight' : undefined} data-tutorial-target="army" aria-describedby={isTutorialTarget('army') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'army')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'army' })}>軍府</button>
+            <button style={tabStyle(state.capitalPanelTab === 'academy')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'academy' })}>學府</button>
+            <button className={isTutorialTarget('jifu') ? 'tutorial-highlight' : undefined} data-tutorial-target="jifu" aria-describedby={isTutorialTarget('jifu') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'jifu')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'jifu' })}>稷府</button>
+            <button className={isTutorialTarget('bureau') ? 'tutorial-highlight' : undefined} data-tutorial-target="bureau" aria-describedby={isTutorialTarget('bureau') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'bureau')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'bureau' })}>計府</button>
+            <button style={tabStyle(state.capitalPanelTab === 'royal')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'royal' })}>宗府</button>
+          </div>
         </div>
-        <div style={{ ...tabGroupStyle, gridColumn: '1 / -1', justifyContent: 'center' }}>
-          <span style={{ ...groupLabelStyle, color: '#d0ae67' }}>{CAPITAL_PANEL_GROUP_LABELS[2]}</span>
-          <button className={isTutorialTarget('army') ? 'tutorial-highlight' : undefined} data-tutorial-target="army" aria-describedby={isTutorialTarget('army') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'army')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'army' })}>軍府</button>
-          <button style={tabStyle(state.capitalPanelTab === 'academy')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'academy' })}>學府</button>
-          <button className={isTutorialTarget('jifu') ? 'tutorial-highlight' : undefined} data-tutorial-target="jifu" aria-describedby={isTutorialTarget('jifu') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'jifu')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'jifu' })}>稷府</button>
-          <button className={isTutorialTarget('bureau') ? 'tutorial-highlight' : undefined} data-tutorial-target="bureau" aria-describedby={isTutorialTarget('bureau') ? 'tutorial-current-instruction' : undefined} style={tabStyle(state.capitalPanelTab === 'bureau')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'bureau' })}>計府</button>
-          <button style={tabStyle(state.capitalPanelTab === 'royal')} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'royal' })}>宗府</button>
-        </div>
-      </div>
+      )}
       {/* Court Tab */}
-      {state.capitalPanelTab === 'court' && <CourtTab factionId={playerFactionId} />}
+      {state.capitalPanelTab === 'court' && <CourtTab factionId={playerFactionId} mobile={mobile} />}
       {/* Army Tab */}
       {state.capitalPanelTab === 'army' && <ArmyTab factionId={playerFactionId} />}
       {/* Academy Tab */}
@@ -121,20 +132,60 @@ export function CapitalPanel() {
       {/* Bureau Tab */}
       {state.capitalPanelTab === 'bureau' && <BureauTab factionId={playerFactionId} />}
       {/* Jifu Tab */}
-      {state.capitalPanelTab === 'jifu' && <JifuTab factionId={playerFactionId} />}
+      {state.capitalPanelTab === 'jifu' && <JifuTab factionId={playerFactionId} mobile={mobile} />}
       {/* Policy Tab */}
       {state.capitalPanelTab === 'policy' && <PolicyTab factionId={playerFactionId} />}
       {/* Royal Tab */}
       {state.capitalPanelTab === 'royal' && <RoyalTab factionId={playerFactionId} />}
+      {mobile && (
+        <nav className="mobile-capital-tabbar" aria-label="都城分頁">
+          <button className={state.capitalPanelTab === 'court' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'court' })}>朝堂</button>
+          <button className={state.capitalPanelTab === 'army' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'army' })}>軍府</button>
+          <button className={state.capitalPanelTab === 'academy' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'academy' })}>學府</button>
+          <button className={state.capitalPanelTab === 'bureau' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'bureau' })}>計府</button>
+          <button className={state.capitalPanelTab === 'jifu' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'jifu' })}>稷府</button>
+          <button className={state.capitalPanelTab === 'policy' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'policy' })}>政策</button>
+          <button className={state.capitalPanelTab === 'royal' ? 'is-active' : undefined} onClick={() => dispatch({ type: 'SET_CAPITAL_TAB', tab: 'royal' })}>宗府</button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function MobileRiskConfirm({ title, condition, cost, consequence, confirmLabel, onConfirm, onCancel }: {
+  title: string;
+  condition: string;
+  cost: string;
+  consequence: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mobile-command-confirm-scrim" role="presentation">
+      <section className="mobile-command-confirm-card" role="dialog" aria-modal="true" aria-labelledby="mobile-risk-confirm-title">
+        <small>第 2 步：確認重大決策</small>
+        <h2 id="mobile-risk-confirm-title">{title}</h2>
+        <dl>
+          <div><dt>前置條件</dt><dd>{condition}</dd></div>
+          <div><dt>成本</dt><dd>{cost}</dd></div>
+          <div><dt>後果</dt><dd>{consequence}</dd></div>
+        </dl>
+        <div className="mobile-command-confirm-actions">
+          <button onClick={onCancel}>取消</button>
+          <button onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </section>
     </div>
   );
 }
 
 // ============ 稷府：列國國情與共用外交入口 ============
-function JifuTab({ factionId }: { factionId: string }) {
+function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const playerFaction = state.factions[factionId];
   const [grantDrafts, setGrantDrafts] = useState<Record<string, { food: number; troops: number }>>({});
+  const [showHegemonyConfirm, setShowHegemonyConfirm] = useState(false);
   const hegemonId = state.hegemonyState?.hegemonId;
   const rankLeaderId = state.hegemonyState?.rankLeaderId;
   const nations = Object.values(state.factions).sort((a, b) => (b.nationalPower || 0) - (a.nationalPower || 0) || a.name.localeCompare(b.name, 'zh-Hant'));
@@ -159,9 +210,18 @@ function JifuTab({ factionId }: { factionId: string }) {
         {isPlayerHegemon && <span style={{ color: '#c0b4d3', marginLeft: 10 }}>我國附庸：{(playerFaction.vassals || []).length} 國</span>}
         {canProclaimHegemony && <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ color: '#f0d47c' }}>我國國力已居天下第一，尚未正式稱霸。</span>
-          <button onClick={() => dispatch({ type: 'PROCLAIM_HEGEMONY' })} style={{ flex: '0 0 auto', padding: '5px 11px', borderRadius: 4, cursor: 'pointer', background: '#6c4922', border: '1px solid #e0b65a', color: '#ffe6a0', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>僭越</button>
+          <button onClick={() => mobile ? setShowHegemonyConfirm(true) : dispatch({ type: 'PROCLAIM_HEGEMONY' })} style={{ flex: '0 0 auto', padding: '5px 11px', borderRadius: 4, cursor: 'pointer', background: '#6c4922', border: '1px solid #e0b65a', color: '#ffe6a0', fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>僭越</button>
         </div>}
       </div>
+      {showHegemonyConfirm && <MobileRiskConfirm
+        title="詔告天下，正式僭越"
+        condition="我國目前國力居天下第一，且尚未正式成為霸主。"
+        cost="無直接糧草成本。"
+        consequence="我國成為霸主；原霸主的附庸將恢復獨立，既有同盟維持不變。"
+        confirmLabel="確認僭越"
+        onCancel={() => setShowHegemonyConfirm(false)}
+        onConfirm={() => { dispatch({ type: 'PROCLAIM_HEGEMONY' }); setShowHegemonyConfirm(false); }}
+      />}
       <div style={{ display: 'grid', gap: 10 }}>
         {nations.map((nation, index) => {
           const status = statusFor(nation.id);
@@ -253,7 +313,7 @@ function TalentProfile({ talent, fallbackName }: { talent: any; fallbackName: st
   );
 }
 
-function CourtTab({ factionId }: { factionId: string }) {
+function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: boolean }) {
   const { state, dispatch } = useGame();
   const eraTalents = getEraTalents(state.era);
   const [courtSubtab, setCourtSubtab] = useState<'ministers' | 'idle' | 'generals'>('ministers');
@@ -302,6 +362,7 @@ function CourtTab({ factionId }: { factionId: string }) {
     : guestPolicyRequirement > 0
       ? `第${nextGuestSlot}席：完成${guestPolicyRequirement}項政策（目前${completedPolicyCount}項）`
       : `第${nextGuestSlot}席：消耗糧草${guestFoodCost.toLocaleString()}（現有${Math.floor(state.factions[factionId]?.food || 0).toLocaleString()}）`;
+  const [riskConfirm, setRiskConfirm] = useState<null | { type: 'guest' } | { type: 'expel'; talentId: string; talentName: string }>(null);
 
   return (
     <div>
@@ -317,8 +378,26 @@ function CourtTab({ factionId }: { factionId: string }) {
           <strong style={{ color: '#91c7e8' }}>客卿席位 {guestOfficerSlots}/{MAX_GUEST_OFFICER_SLOTS}</strong>
           <div style={{ marginTop: 3, color: '#9baebd' }}>不變更既有官職結構；解鎖後可額外任命朝臣。{guestRequirementText}</div>
         </div>
-        <button onClick={() => dispatch({ type: 'UNLOCK_GUEST_OFFICER', factionId })} disabled={!canUnlockGuestOfficer} style={{ ...actionButtonStyle, flexShrink: 0, opacity: canUnlockGuestOfficer ? 1 : .48, cursor: canUnlockGuestOfficer ? 'pointer' : 'not-allowed', borderColor: '#6287a5', color: '#c9e7fa' }}>解鎖客卿</button>
+        <button onClick={() => mobile ? setRiskConfirm({ type: 'guest' }) : dispatch({ type: 'UNLOCK_GUEST_OFFICER', factionId })} disabled={!canUnlockGuestOfficer} style={{ ...actionButtonStyle, flexShrink: 0, opacity: canUnlockGuestOfficer ? 1 : .48, cursor: canUnlockGuestOfficer ? 'pointer' : 'not-allowed', borderColor: '#6287a5', color: '#c9e7fa' }}>解鎖客卿</button>
       </div>
+      {riskConfirm?.type === 'guest' && <MobileRiskConfirm
+        title={`解鎖第 ${nextGuestSlot} 席客卿`}
+        condition={guestRequirementText}
+        cost={guestFoodCost > 0 ? `消耗 ${guestFoodCost.toLocaleString()} 糧草。` : '無額外糧草成本。'}
+        consequence="增加一席可任命朝臣的客卿名額，不會改變現有官職或已任命人才。"
+        confirmLabel="確認解鎖"
+        onCancel={() => setRiskConfirm(null)}
+        onConfirm={() => { dispatch({ type: 'UNLOCK_GUEST_OFFICER', factionId }); setRiskConfirm(null); }}
+      />}
+      {riskConfirm?.type === 'expel' && <MobileRiskConfirm
+        title={`驅逐「${riskConfirm.talentName}」`}
+        condition="僅禮賢館內、由學府接納且尚未擔任既有官職的人才可被驅逐。"
+        cost="無直接糧草成本。"
+        consequence="該人才將離開我國並釋放人才容量，宗府子嗣與既有朝臣不會受此操作影響。"
+        confirmLabel="確認驅逐"
+        onCancel={() => setRiskConfirm(null)}
+        onConfirm={() => { dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: riskConfirm.talentId }); setRiskConfirm(null); }}
+      />}
       <div style={{ display: 'flex', gap: 6, marginBottom: 12, borderBottom: '1px solid #514a5f', paddingBottom: 8 }}>
         {roleTabs.map(tab => (
           <button key={tab.id} onClick={() => setCourtSubtab(tab.id)} style={{
@@ -361,7 +440,7 @@ function CourtTab({ factionId }: { factionId: string }) {
             <TalentProfile talent={talent} fallbackName={assignment.talentId} />
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {!generalAssignments.some(general => general.talentId === assignment.talentId) && <button onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={actionButtonStyle}>任將領</button>}
-              {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId })} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
+              {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => mobile ? setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }) : dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId })} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
             </div>
           </div>;
         })}

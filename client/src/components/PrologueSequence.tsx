@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from '../lib/mobilePreferences';
 
 type PrologueSequenceProps = {
   onComplete: () => void;
@@ -142,9 +143,16 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
 
   useEffect(() => {
     const music = musicRef.current;
-    if (music) music.volume = 0.5;
+    const syncMusicVolume = (event?: Event) => {
+      if (!music) return;
+      const requestedVolume = Number((event as CustomEvent<{ volume?: number }> | undefined)?.detail?.volume);
+      music.volume = Number.isFinite(requestedVolume) ? Math.min(1, Math.max(0, requestedVolume)) : readMusicVolume();
+    };
+    syncMusicVolume();
+    window.addEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
     window.dispatchEvent(new CustomEvent(PROLOGUE_MUSIC_STATE_EVENT, { detail: { active: true } }));
     return () => {
+      window.removeEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
       if (music) {
         music.pause();
         music.currentTime = 0;

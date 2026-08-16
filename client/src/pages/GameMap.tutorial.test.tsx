@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { gameContextMock } = vi.hoisted(() => ({ gameContextMock: { current: null as any } }));
+
+vi.mock('../contexts/GameContext', () => ({
+  useGame: () => gameContextMock.current,
+}));
+
+import { resolveGameUiScale, TutorialOverlay } from './GameMap';
+
+afterEach(cleanup);
+
+function buildTutorialOverlayState(overrides: Record<string, unknown> = {}) {
+  return {
+    tutorialEnabled: true,
+    tutorialVisible: true,
+    tutorialMode: 'menu',
+    activeTutorial: null,
+    tutorialProgress: {},
+    tutorialCompleted: [],
+    tutorialContextPrompt: undefined,
+    ...overrides,
+  };
+}
+
+describe('Phase 47 教學覆蓋層介面', () => {
+  it('將既有使用者的 100% 介面偏好遷移至 150%，並保留更大的手動選擇', () => {
+    expect(resolveGameUiScale('100')).toBe(150);
+    expect(resolveGameUiScale('75')).toBe(150);
+    expect(resolveGameUiScale('175')).toBe(175);
+    expect(resolveGameUiScale(null)).toBe(150);
+  });
+
+  it('開局選單呈現五項教學，且可關閉或開始指定任務', () => {
+    const dispatch = vi.fn();
+    gameContextMock.current = { state: buildTutorialOverlayState(), dispatch };
+    render(<TutorialOverlay />);
+
+    expect(screen.getByText(/治理引導/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '發展城鎮' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '任命朝臣' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '整理兵馬' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '執行政策' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '外交出使' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '發展城鎮' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'START_GUIDED_TUTORIAL', tutorialType: 'development' });
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'TOGGLE_TUTORIAL_VISIBLE' });
+  });
+
+  it('已完成任務顯示勾選並禁用，未完成任務仍可由重開選單繼續選擇', () => {
+    gameContextMock.current = {
+      state: buildTutorialOverlayState({ tutorialCompleted: ['development'] }),
+      dispatch: vi.fn(),
+    };
+    render(<TutorialOverlay />);
+
+    const completed = screen.getByRole('button', { name: '✓ 發展城鎮（已完成）' });
+    expect(completed.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '任命朝臣' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('任務進行中清楚說明實際操作將自動推進，沒有跳步按鈕', () => {
+    gameContextMock.current = {
+      state: buildTutorialOverlayState({ tutorialMode: 'guided', activeTutorial: 'army', tutorialProgress: { army: 4 } }),
+      dispatch: vi.fn(),
+    };
+    render(<TutorialOverlay />);
+
+    expect(screen.getByText(/整理兵馬.*訓練軍隊/)).toBeTruthy();
+    expect(screen.getByText(/完成真實操作後會自動前往下一步/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /下一步/ })).toBeNull();
+  });
+
+  it('以祁君蕭雲霽的寡人口吻呈現目前操作，並提供可存取的即時指示', () => {
+    gameContextMock.current = {
+      state: buildTutorialOverlayState({ tutorialMode: 'guided', activeTutorial: 'development', tutorialProgress: { development: 0 } }),
+      dispatch: vi.fn(),
+    };
+    render(<TutorialOverlay />);
+
+    expect(screen.getByText(/祁君 蕭雲霽｜發展城鎮・進入計府/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('寡人指引');
+    expect(screen.getByRole('status').textContent).toContain('計府');
+  });
+
+  it('戰爭與霸主的情境提示優先顯示，並可由確認關閉', () => {
+    const dispatch = vi.fn();
+    gameContextMock.current = {
+      state: buildTutorialOverlayState({ tutorialContextPrompt: 'war' }),
+      dispatch,
+    };
+    render(<TutorialOverlay />);
+
+    expect(screen.getByText(/戰爭功能說明/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '了解了' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'DISMISS_TUTORIAL_CONTEXT' });
+  });
+});

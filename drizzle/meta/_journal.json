@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1786187351637,
+      "tag": "0000_harsh_cammi",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1786201262274,
+      "tag": "0001_powerful_kulan_gath",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1786398981848,
+      "tag": "0002_young_forgotten_one",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import NotFound from "@/pages/NotFound";
+import { Route, Switch } from "wouter";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ThemeProvider } from "./contexts/ThemeContext";
+import { GameProvider, useGame } from "./contexts/GameContext";
+import HomePage from "./pages/HomePage";
+import GameMap from "./pages/GameMap";
+import React, { useEffect, useRef, useState } from "react";
+import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
+
+const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_e03e1d40.mp3';
+export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
+const GAME_MUSIC_VOLUME = 0.5;
+
+export function BackgroundMusic() {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [prologueMusicActive, setPrologueMusicActive] = useState(false);
+
+  useEffect(() => {
+    const syncPrologueMusicState = (event: Event) => {
+      setPrologueMusicActive(Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active));
+    };
+    window.addEventListener(PROLOGUE_MUSIC_STATE_EVENT, syncPrologueMusicState);
+    return () => {
+      window.removeEventListener(PROLOGUE_MUSIC_STATE_EVENT, syncPrologueMusicState);
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = GAME_MUSIC_VOLUME;
+    if (prologueMusicActive) {
+      audio.pause();
+      return;
+    }
+    const beginPlayback = () => { void audio.play().catch(() => undefined); };
+    beginPlayback();
+    window.addEventListener('pointerdown', beginPlayback, { once: true });
+    window.addEventListener('keydown', beginPlayback, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', beginPlayback);
+      window.removeEventListener('keydown', beginPlayback);
+    };
+  }, [prologueMusicActive]);
+
+  return <audio ref={audioRef} src={GAME_BACKGROUND_MUSIC} loop preload="auto" aria-hidden="true" data-testid="game-background-music" style={{ display: 'none' }} />;
+}
+
+function GameRouter() {
+  const { state } = useGame();
+
+  useEffect(() => {
+    if (state.phase !== 'menu') clearPendingSaveLoad();
+  }, [state.phase]);
+
+  return <>
+    <BackgroundMusic />
+    {state.phase === 'menu' ? <HomePage /> : <GameMap />}
+  </>;
+}
+
+function Router() {
+  return (
+    <Switch>
+      <Route path={"/"} component={() => (
+        <GameProvider>
+          <GameRouter />
+        </GameProvider>
+      )} />
+      <Route path={"/404"} component={NotFound} />
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider defaultTheme="dark">
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;

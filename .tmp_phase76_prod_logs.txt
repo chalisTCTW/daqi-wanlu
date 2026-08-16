@@ -1,0 +1,58 @@
+{
+  "count": 10,
+  "entries": [
+    {
+      "timestamp": "2026-08-16T08:01:46Z",
+      "severity": "Default",
+      "message": "[OAuth] Initialized with baseURL: https://api.manus.ai"
+    },
+    {
+      "timestamp": "2026-08-16T08:01:46Z",
+      "severity": "Default",
+      "message": "Server running on http://localhost:3000/"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:05Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:06Z",
+      "severity": "Default",
+      "message": "[OAuth] Initialized with baseURL: https://api.manus.ai"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:06Z",
+      "severity": "Default",
+      "message": "Server running on http://localhost:3000/"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:09Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:09Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:38Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    },
+    {
+      "timestamp": "2026-08-16T08:02:40Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    },
+    {
+      "timestamp": "2026-08-16T08:03:55Z",
+      "severity": "Default",
+      "message": "[Auth] Missing session cookie"
+    }
+  ],
+  "has_more": false,
+  "oldest_time": "",
+  "project_id": "dG4YoU8GQtSq5Maf5L3JEx"
+}

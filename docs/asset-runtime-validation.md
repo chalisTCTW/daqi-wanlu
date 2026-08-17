@@ -28,11 +28,12 @@
 | 開發預覽：劇情序幕 | 七段場景與音訊 | 瀏覽器實際資源清單包含七段 `prologue-scene-1` 至 `prologue-scene-7` 原圖及 EduLishu；劇情音訊 `prologue-story-music_00f145b1.wav` 為 `readyState: 4` 且無錯誤。 |
 | 開發預覽：遊戲教學覆蓋層 | 導師人物與字型 | 原始導師圖片 `tutorial-character_b1383674.png` 已完整載入，像素為 480 × 768；EduLishu 可載入，覆蓋層 computed `font-family` 以 EduLishu 為首；無失效預載引用。 |
 | 正式網域首頁桌面（1280 × 1100） | 原始字型與媒體 | EduLishu 可載入，主標題 computed `font-family` 以 EduLishu 為首；原始背景影片為 `readyState: 4`、播放中且無錯誤；無失效預載引用。 |
+| 正式網域首頁（版本 `1ba89f47`） | 發布後複驗 | EduLishu 可載入，主標題 computed `font-family` 仍以 EduLishu 為首；原始背景影片為 `readyState: 4`、播放中且無錯誤。 |
 | 正式網域 | 逐檔可用性 | `ASSET_BASE_URL=https://dqm-game-cbkmy3rg.manus.space pnpm assets:verify`：20/20 項為 HTTP 200。 |
 
 ## 十六類手機戰報：逐類尺寸驗證
 
-`GameMap.mobileInteraction.test.tsx` 以每類真實通知資料渲染戰報、展開／收合詳情，並對每類的 `.mobile-battle-report-card` 與主要行動按鈕直接量測 computed style，分別斷言為 **16px** 與 **44px**。`mobileLayoutStyleContract.test.ts` 另固定實際 CSS 的結果正文與主要按鈕規則，防止共用樣式回退。因此下表每一項皆同時具有**實際元件掛載**、**逐類 DOM 尺寸量測**及**共用樣式契約**證據。
+`GameMap.mobileInteraction.test.tsx` 以每類真實通知資料渲染戰報、展開／收合詳情，並逐類確認主要行動按鈕都掛載在 `.mobile-battle-report-card` 內。`mobileLayoutStyleContract.test.ts` 則直接檢查實際 CSS 中該共用卡的結果正文為 **16px**、主要按鈕最小高度為 **44px**，以防止樣式回退。因 JSDOM 不會可靠解析此專案的 `!important` 最小高度規則，尺寸數值以 CSS 契約及開發預覽瀏覽器量測為準；下表每一項皆具有**實際元件掛載**及**共用樣式契約**證據。
 
 | 通知狀態 | 戰報類型 | 主要行動 |
 |---|---|---|

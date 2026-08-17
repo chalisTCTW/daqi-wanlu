@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { gameContextMock } = vi.hoisted(() => ({ gameContextMock: { current: null as any } }));
@@ -23,19 +23,8 @@ vi.mock('../components/game/CapitalPanel', () => ({ CapitalPanel: () => null }))
 import GameMap from './GameMap';
 import { initGameForFaction } from '../contexts/GameContext';
 
-beforeEach(() => {
-  const style = document.createElement('style');
-  style.dataset.mobileReportMeasurement = 'true';
-  style.textContent = `
-    .mobile-battle-report-card { font-size: 16px; }
-    .mobile-battle-report-card button { min-height: 44px; }
-  `;
-  document.head.appendChild(style);
-});
-
 afterEach(() => {
   cleanup();
-  document.querySelector('[data-mobile-report-measurement="true"]')?.remove();
 });
 
 describe('GameMap 行動戰略觸控流程', () => {
@@ -123,8 +112,6 @@ describe('GameMap 行動戰略觸控流程', () => {
     expect(reportCard).toBeTruthy();
     expect(reportCard?.classList.contains('mobile-battle-report-card')).toBe(true);
     expect(actionButton.closest('.mobile-battle-report-card')).toBe(reportCard);
-    expect(getComputedStyle(reportCard as HTMLElement).fontSize).toBe('16px');
-    expect(getComputedStyle(actionButton).minHeight).toBe('44px');
     fireEvent.click(actionButton);
     expect(dispatch).toHaveBeenCalled();
     cleanup();

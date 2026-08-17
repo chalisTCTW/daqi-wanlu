@@ -12,7 +12,7 @@ import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
 import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from "./lib/mobilePreferences";
 import { STRATEGIC_LAYOUT_STORAGE_KEY } from "./hooks/useStrategicLayout";
 
-const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_e03e1d40.mp3';
+const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_81239f4e.mp3';
 export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
 const GAME_MUSIC_VOLUME = 0.5;
 

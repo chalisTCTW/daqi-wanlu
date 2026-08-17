@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const sources = [
+  readFileSync(new URL('./App.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./pages/HomePage.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./pages/FactionSelect.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./components/PrologueSequence.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../shared/gameData.ts', import.meta.url), 'utf8'),
+].join('\n');
+
+const restoredAssets = [
+  'map-bg_222a82a5.webp',
+  'land_mask_proper_9ec35430.png',
+  'icon_village_6f85d293.png',
+  'icon_pass_471bf4bb.png',
+  'icon_city_low_dae327a8.png',
+  'icon_city_high_d205ffe3.png',
+  'icon_capital_30187e87.png',
+  'tutorial-character_b1383674.png',
+  'ukiyoe-bg_0e0476b1.png',
+  'daqigame-menu-background_6f690d21.mp4',
+  'daqigame-bgm-xinyou-taixuan_81239f4e.mp3',
+  'prologue-story-music_00f145b1.wav',
+  'prologue-scene-1-burning-palace_6904b744.png',
+  'prologue-scene-2-factions-divided_938a9d86.png',
+  'prologue-scene-3-tianchi-ruins_1b8c7d3e.png',
+  'prologue-scene-4-spear-general_24504c3d.png',
+  'prologue-scene-5-wei-ying_c2031107.png',
+  'prologue-scene-6-jiang-yi_b201deec.png',
+  'prologue-scene-7-yin-zhen_9546a8a5.png',
+];
+
+const staleAssetHashes = [
+  'f3a65fff', 'beb6abb0', 'a150ca5b', '91189486', 'e420fffb', '78158fe2',
+  '01027c15', '743b3c25', 'aa77ba61', 'e03e1d40', '8d48fc86', '12aa020b',
+  'f6f327fb', 'd5d641c5', '57f5ee0e', '3c5ea7c6', 'e17e194d', '067cf15e',
+  '247cc41c',
+];
+
+describe('原始遊戲資產回歸契約', () => {
+  it('關鍵圖片、影片與音訊均使用已恢復的原始資產路徑', () => {
+    restoredAssets.forEach((asset) => expect(sources).toContain(asset));
+  });
+
+  it('不再引用已知會回傳 403 的舊資產雜湊', () => {
+    staleAssetHashes.forEach((hash) => expect(sources).not.toContain(hash));
+  });
+
+  it('人物相關 UI 使用已恢復的教學導師原圖，且不依賴失效的外部人才或君主肖像', () => {
+    expect(sources).toContain('tutorial-character_b1383674.png');
+    expect(sources).not.toMatch(/\/manus-storage\/[^'"`]*portrait/i);
+    expect(sources).not.toMatch(/\/manus-storage\/[^'"`]*(?:ruler|talent|avatar)/i);
+  });
+});

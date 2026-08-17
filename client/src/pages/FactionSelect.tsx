@@ -17,8 +17,8 @@ function desaturateColor(hex: string, factor: number): string {
 }
 
 // 陸地遮罩 PNG（與遊戲內相同）
-const LAND_MASK_URL = '/manus-storage/land_mask_proper_247cc41c.png';
-const MENU_BACKGROUND_VIDEO = '/manus-storage/daqigame-menu-background_aa77ba61.mp4';
+const LAND_MASK_URL = '/manus-storage/land_mask_proper_9ec35430.png';
+const MENU_BACKGROUND_VIDEO = '/manus-storage/daqigame-menu-background_6f690d21.mp4';
 
 export default function FactionSelect() {
   const { state, dispatch } = useGame();
@@ -46,7 +46,7 @@ export default function FactionSelect() {
     }
   };
 
-  const backgroundImageUrl = '/manus-storage/ukiyoe-bg_743b3c25.png';
+  const backgroundImageUrl = '/manus-storage/ukiyoe-bg_0e0476b1.png';
 
   const renderStars = (difficulty: number) => {
     return '★'.repeat(difficulty) + '☆'.repeat(Math.max(0, 5 - difficulty));

@@ -1,9 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @font-face {
+  font-family: 'DaqiNotoSerif';
+  src: url('/manus-storage/NotoSerifCJKtc-Regular_b83ec88d.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: 'EduLishu';
-  src: url('/manus-storage/edu-lishu_45021f37.ttf') format('truetype');
-  font-weight: normal;
+  src: url('/manus-storage/NotoSerifCJKtc-Regular_b83ec88d.otf') format('opentype');
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
@@ -12,7 +19,7 @@
 
 /* 古風隸書字體全域設定 */
 :root {
-  --font-ancient: 'EduLishu', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif;
+  --font-ancient: 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif;
   --daqi-font-scale: 1;
 }
 

@@ -158,7 +158,7 @@ const TUTORIAL_CONTEXT_GUIDES = {
 export function TutorialOverlay() {
   const { state, dispatch } = useGame();
   if (!state.tutorialEnabled || !state.tutorialVisible) return null;
-  const tutorialCharImg = '/manus-storage/tutorial-character_01027c15.png';
+  const tutorialCharImg = '/manus-storage/tutorial-character_b1383674.png';
   const handleClose = () => {
     dispatch({ type: 'TOGGLE_TUTORIAL_VISIBLE' });
   };
@@ -673,7 +673,7 @@ export default function GameMap() {
               {/* 陸地遮罩：使用從地圖提取的陸地 mask PNG，白色=陸地，黑色=海洋 */}
               <mask id="land-mask">
                 <image
-                  href="/manus-storage/land_mask_proper_247cc41c.png"
+                  href="/manus-storage/land_mask_proper_9ec35430.png"
                   width={MAP_WIDTH * scale}
                   height={MAP_HEIGHT * scale}
                   preserveAspectRatio="none"
@@ -889,7 +889,7 @@ export default function GameMap() {
                   {/* 陣營顏色底色 (縮小75%) */}
                   <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
                   {/* 關隘圖示 PNG (縮小75%) */}
-                  <image href="/manus-storage/icon_pass_a150ca5b.png" x={-2.25} y={-2.25} width={4.5} height={4.5} preserveAspectRatio="xMidYMid meet" />
+                  <image href="/manus-storage/icon_pass_471bf4bb.png" x={-2.25} y={-2.25} width={4.5} height={4.5} preserveAspectRatio="xMidYMid meet" />
                   {/* 金色裝飾邊框 (縮小75%) */}
                   <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
                   {/* 關隘名稱 */}
@@ -963,10 +963,10 @@ export default function GameMap() {
                   {/* 城池圖示 PNG - 根據等級和首都使用不同圖示 */}
                   <image
                     href={city.isCapital
-                      ? "/manus-storage/icon_capital_78158fe2.png"
+                      ? "/manus-storage/icon_capital_30187e87.png"
                       : city.level >= 6
-                        ? "/manus-storage/icon_city_high_e420fffb.png"
-                        : "/manus-storage/icon_city_low_91189486.png"}
+                        ? "/manus-storage/icon_city_high_d205ffe3.png"
+                        : "/manus-storage/icon_city_low_dae327a8.png"}
                     x={2} y={0} width={36} height={40}
                     preserveAspectRatio="xMidYMid meet"
                   />
@@ -1482,7 +1482,7 @@ export default function GameMap() {
               >
                 <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
                   {/* 茅草屋 PNG 圖示 */}
-                  <image href="/manus-storage/icon_village_beb6abb0.png" x={2} y={0} width={28} height={26} preserveAspectRatio="xMidYMid meet" opacity={0.85} />
+                  <image href="/manus-storage/icon_village_6f85d293.png" x={2} y={0} width={28} height={26} preserveAspectRatio="xMidYMid meet" opacity={0.85} />
                   {/* 旗幟（若被佔領） */}
                   {village.ownerFactionId && (
                     <>

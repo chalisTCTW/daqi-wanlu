@@ -70,4 +70,16 @@ describe('TopBar 阻塞事件檢查點自動保存', () => {
     expect(persisted.pendingRoyalBirthNotification).toEqual(state.pendingRoyalBirthNotification);
     expect(persisted.pendingEventCheckpoint).toEqual(state.pendingEventCheckpoint);
   });
+
+  it('首個自動保存請求暫態失敗時會重試同一個出生檢查點', async () => {
+    autoSaveMutateAsync
+      .mockRejectedValueOnce(new Error('temporary gateway failure'))
+      .mockResolvedValueOnce({ id: 2, saveName: '自動存檔', updatedAt: new Date() });
+    gameContextMock.current = { state: birthCheckpointState(), dispatch: vi.fn() };
+
+    render(<TopBar />);
+
+    await waitFor(() => expect(autoSaveMutateAsync).toHaveBeenCalledTimes(2));
+    expect(autoSaveMutateAsync.mock.calls[0][0]).toEqual(autoSaveMutateAsync.mock.calls[1][0]);
+  });
 });

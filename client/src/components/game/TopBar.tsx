@@ -130,17 +130,27 @@ export function TopBar() {
   useEffect(() => {
     const checkpoint = state.pendingEventCheckpoint;
     if (!checkpoint || lastPersistedCheckpointIdRef.current === checkpoint.id) return;
-    lastPersistedCheckpointIdRef.current = checkpoint.id;
     const checkpointState = state;
     const gameData = serializeLatestGameSnapshot(checkpointState);
     autoSaveQueueRef.current = autoSaveQueueRef.current
       .catch(() => undefined)
       .then(async () => {
-        await autoSaveMutation.mutateAsync({
+        const payload = {
           era: checkpointState.era,
           factionId: checkpointState.playerFactionId || '',
           gameData,
-        });
+        };
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            await autoSaveMutation.mutateAsync(payload);
+            lastPersistedCheckpointIdRef.current = checkpoint.id;
+            return;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        console.error('阻塞事件檢查點自動保存失敗', lastError);
       })
       .then(() => undefined)
       .catch(() => undefined);

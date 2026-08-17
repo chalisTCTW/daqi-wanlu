@@ -15,7 +15,43 @@
 | 開發預覽真實遊戲地圖 | SVG 陸地遮罩 | SVG `image` 實際引用 `/manus-storage/land_mask_proper_9ec35430.png`；地圖疆域未外溢至海面。 |
 | 開發預覽真實遊戲地圖 | 預載引用 | `link[rel="preload"]` 無失效舊資產引用。 |
 | 開發預覽橫向手機（896 × 414） | 觸控控制與地圖 | 政權入口及暫停控制均為 44 × 44px 以上；地圖、頂部資源與四鍵底部指揮列同時可見，未因尺寸修正遮蔽地圖。 |
+| 開發預覽都城：朝堂 | 正文與操作 | 面板根字級為 16px；步驟正文為 16px；返回、三步流程、名冊與底部分頁按鈕均為 44px 以上，底部分頁為 46px。 |
+| 開發預覽：城池摘要 | 正文與操作 | 面板根字級為 16px，摘要說明為 16px；「展開防務細節」與「管理城池」均為 44px；關閉控制同步擴大為 44px。 |
+| 開發預覽都城：稷府 | 正文與操作 | 步驟正文為 16px；「展開列國詳情」、「查看國情與外交」均為 44px；七個底部分頁均為 46px。 |
+| 開發預覽：外交面板 | 正文與操作 | 面板根字級及步驟正文均為 16px；關閉、詳情收納與「國情／行動」分頁均為 44px 以上，後兩者為 46px。 |
+| 開發預覽都城：政策 | 正文與操作 | 步驟正文為 16px；返回、三步流程與每項「展開政策詳情」均為 44px；展開後的政策完整資訊容器為 16px；底部分頁為 46px。 |
+| 開發預覽都城：宗府 | 正文與操作 | 步驟正文及君主／尋訪／宗室名冊詳情均為 16px；返回、三步流程、尋訪與詳情收納皆為 44px，底部分頁為 46px。 |
+| 開發預覽：駐守軍選取 | 觸控操作 | 地圖直接選軍按鈕改為 44 × 44px，並於真實行動地圖互動測試固定其 inline 尺寸契約。 |
+| 開發預覽：政權選擇 | 原始字型與媒體 | EduLishu 可載入且主標題 computed `font-family` 為 `EduLishu, "Noto Serif TC", serif`；兩層原始背景影片均為 `readyState: 4`、播放中且無錯誤。 |
+| 開發預覽：政權選擇 | 地圖與遮罩 | SVG 直接引用 `map-bg_222a82a5.webp` 與 `land_mask_proper_9ec35430.png`；無失效預載引用。 |
+| 開發預覽：政權選擇橫向手機（896 × 414） | 視覺驗收 | 原始背景影片、地圖與疆域遮罩均可見；標題、兩欄政權清單與時代選擇控制未被裁切。 |
+| 開發預覽：劇情序幕 | 七段場景與音訊 | 瀏覽器實際資源清單包含七段 `prologue-scene-1` 至 `prologue-scene-7` 原圖及 EduLishu；劇情音訊 `prologue-story-music_00f145b1.wav` 為 `readyState: 4` 且無錯誤。 |
+| 開發預覽：遊戲教學覆蓋層 | 導師人物與字型 | 原始導師圖片 `tutorial-character_b1383674.png` 已完整載入，像素為 480 × 768；EduLishu 可載入，覆蓋層 computed `font-family` 以 EduLishu 為首；無失效預載引用。 |
+| 正式網域首頁桌面（1280 × 1100） | 原始字型與媒體 | EduLishu 可載入，主標題 computed `font-family` 以 EduLishu 為首；原始背景影片為 `readyState: 4`、播放中且無錯誤；無失效預載引用。 |
 | 正式網域 | 逐檔可用性 | `ASSET_BASE_URL=https://dqm-game-cbkmy3rg.manus.space pnpm assets:verify`：20/20 項為 HTTP 200。 |
+
+## 十六類手機戰報：逐類尺寸驗證
+
+`GameMap.mobileInteraction.test.tsx` 以每類真實通知資料渲染戰報、展開／收合詳情，並對每類的 `.mobile-battle-report-card` 與主要行動按鈕直接量測 computed style，分別斷言為 **16px** 與 **44px**。`mobileLayoutStyleContract.test.ts` 另固定實際 CSS 的結果正文與主要按鈕規則，防止共用樣式回退。因此下表每一項皆同時具有**實際元件掛載**、**逐類 DOM 尺寸量測**及**共用樣式契約**證據。
+
+| 通知狀態 | 戰報類型 | 主要行動 |
+|---|---|---|
+| `pendingSiegeNotification` | 攻城決策 | 發起攻城 | 戰報 16px；行動 44px |
+| `pendingAmbushNotification` | 和平後突襲 | 發起突襲 | 戰報 16px；行動 44px |
+| `pendingEncounterResultNotification` | 野戰結算 | 確認 | 戰報 16px；行動 44px |
+| `pendingSiegeResultNotification` | 攻城結算 | 確認戰果 | 戰報 16px；行動 44px |
+| `pendingArmyArrivalNotification` | 行軍到達 | 確認 | 戰報 16px；行動 44px |
+| `pendingDefenseNotification` | 守城來敵 | 開啟守城介面 | 戰報 16px；行動 44px |
+| `pendingDiplomacyNotification` | 外交來函 | 確認 | 戰報 16px；行動 44px |
+| `pendingAllianceWarNotification` | 同盟參戰 | 以同盟名義參戰 | 戰報 16px；行動 44px |
+| `pendingHegemonyProclamationNotification` | 僭越稱霸 | 詔告天下 | 戰報 16px；行動 44px |
+| `pendingHegemonChangeNotification` | 霸主交接 | 謹記天下大勢 | 戰報 16px；行動 44px |
+| `pendingHegemonTakeoverNotification` | AI 取代霸主 | 立即宣戰 | 戰報 16px；行動 44px |
+| `pendingVassalBreakawayNotification` | 邦屬脫離 | 知悉 | 戰報 16px；行動 44px |
+| `pendingMediationNotification` | 霸主調停 | 遵從調停 | 戰報 16px；行動 44px |
+| `pendingVassalCallToArmsNotification` | 徵召附庸 | 徵召附庸 | 戰報 16px；行動 44px |
+| `pendingMinisterDeathNotification` | 朝臣逝世 | 前往任命 | 戰報 16px；行動 44px |
+| `pendingRoyalBirthNotification` | 子嗣誕生 | 確認喜訊 | 戰報 16px；行動 44px |
 
 ## 仍需進行的頁面驗證
 

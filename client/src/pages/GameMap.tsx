@@ -1272,10 +1272,10 @@ export default function GameMap() {
                   }}
                   style={{
                     position: 'absolute',
-                    left: stationedNode.x * scale - 21 + (index % 2) * 10,
-                    top: stationedNode.y * scale - 52 - (index % 3) * 8,
-                    width: 42,
-                    height: 42,
+                    left: stationedNode.x * scale - 22 + (index % 2) * 10,
+                    top: stationedNode.y * scale - 54 - (index % 3) * 8,
+                    width: 44,
+                    height: 44,
                     borderRadius: '50%',
                     border: isSelected ? '3px solid #ffe17c' : '2px solid #f0d29a',
                     background: isSelected ? 'rgba(140, 95, 32, 0.95)' : 'rgba(25, 35, 58, 0.92)',

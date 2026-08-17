@@ -6,7 +6,9 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { GameProvider, useGame } from "./contexts/GameContext";
 import HomePage from "./pages/HomePage";
-import GameMap from "./pages/GameMap";
+import GameMap, { TutorialOverlay } from "./pages/GameMap";
+import FactionSelect from "./pages/FactionSelect";
+import PrologueSequence from "./components/PrologueSequence";
 import React, { useEffect, useRef, useState } from "react";
 import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
 import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from "./lib/mobilePreferences";
@@ -86,12 +88,44 @@ function DevMobileStrategicPreview() {
   return state.phase === 'menu' ? null : <GameMap />;
 }
 
+/** 僅供本機政權選擇頁的視覺與資產驗證；production build 不掛載此路由。 */
+function DevFactionPreview() {
+  return <FactionSelect />;
+}
+
+/** 僅供本機劇情媒體驗證；production build 不掛載此路由。 */
+function DevProloguePreview() {
+  return <PrologueSequence onComplete={() => undefined} />;
+}
+
+/** 僅供本機教學導師資產驗證；production build 不掛載此路由。 */
+function DevTutorialPreview() {
+  const { state, dispatch } = useGame();
+
+  useEffect(() => {
+    if (!state.tutorialEnabled || !state.tutorialVisible) dispatch({ type: 'SET_TUTORIAL_ENABLED', enabled: true });
+  }, [dispatch, state.tutorialEnabled, state.tutorialVisible]);
+
+  return state.tutorialEnabled && state.tutorialVisible ? <TutorialOverlay /> : null;
+}
+
 function Router() {
   return (
     <Switch>
       {import.meta.env.DEV && <Route path={"/__mobile-preview"} component={() => (
         <GameProvider>
           <DevMobileStrategicPreview />
+        </GameProvider>
+      )} />}
+      {import.meta.env.DEV && <Route path={"/__faction-preview"} component={() => (
+        <GameProvider>
+          <DevFactionPreview />
+        </GameProvider>
+      )} />}
+      {import.meta.env.DEV && <Route path={"/__prologue-preview"} component={DevProloguePreview} />}
+      {import.meta.env.DEV && <Route path={"/__tutorial-preview"} component={() => (
+        <GameProvider>
+          <DevTutorialPreview />
         </GameProvider>
       )} />}
       <Route path={"/"} component={() => (

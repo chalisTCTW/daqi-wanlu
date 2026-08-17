@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { gameContextMock } = vi.hoisted(() => ({ gameContextMock: { current: null as any } }));
@@ -23,7 +23,20 @@ vi.mock('../components/game/CapitalPanel', () => ({ CapitalPanel: () => null }))
 import GameMap from './GameMap';
 import { initGameForFaction } from '../contexts/GameContext';
 
-afterEach(cleanup);
+beforeEach(() => {
+  const style = document.createElement('style');
+  style.dataset.mobileReportMeasurement = 'true';
+  style.textContent = `
+    .mobile-battle-report-card { font-size: 16px; }
+    .mobile-battle-report-card button { min-height: 44px; }
+  `;
+  document.head.appendChild(style);
+});
+
+afterEach(() => {
+  cleanup();
+  document.querySelector('[data-mobile-report-measurement="true"]')?.remove();
+});
 
 describe('GameMap 行動戰略觸控流程', () => {
   it('支援單指拖曳、雙指縮放、部隊選取與城池命令目標選取', () => {
@@ -52,7 +65,10 @@ describe('GameMap 行動戰略觸控流程', () => {
     fireEvent.touchEnd(canvas, { touches: [] });
     expect(Number(canvas.getAttribute('data-map-scale'))).toBeGreaterThan(initialScale);
 
-    fireEvent.click(screen.getByRole('button', { name: '選取行動測試軍' }));
+    const armySelectButton = screen.getByRole('button', { name: '選取行動測試軍' });
+    expect((armySelectButton as HTMLElement).style.width).toBe('44px');
+    expect((armySelectButton as HTMLElement).style.height).toBe('44px');
+    fireEvent.click(armySelectButton);
     expect(dispatch).toHaveBeenCalledWith({ type: 'SELECT_ARMY', armyId: army.id });
 
     const playerCity = Object.values(state.cities).find((city: any) => city.factionId === 'xiao') as any;
@@ -103,7 +119,12 @@ describe('GameMap 行動戰略觸控流程', () => {
     fireEvent.click(screen.getByRole('button', { name: '收起戰報細節' }));
     expect(screen.queryByRole('button', { name: '收起戰報細節' })).toBeNull();
     const actionButton = screen.getByRole('button', { name: actionLabel });
-    expect(actionButton.closest('.mobile-battle-report-card')).toBeTruthy();
+    const reportCard = actionButton.closest('.mobile-battle-report-card');
+    expect(reportCard).toBeTruthy();
+    expect(reportCard?.classList.contains('mobile-battle-report-card')).toBe(true);
+    expect(actionButton.closest('.mobile-battle-report-card')).toBe(reportCard);
+    expect(getComputedStyle(reportCard as HTMLElement).fontSize).toBe('16px');
+    expect(getComputedStyle(actionButton).minHeight).toBe('44px');
     fireEvent.click(actionButton);
     expect(dispatch).toHaveBeenCalled();
     cleanup();

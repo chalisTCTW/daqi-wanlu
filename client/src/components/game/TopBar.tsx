@@ -11,7 +11,7 @@ import {
   parseLoadableGameSnapshot,
 } from '../../lib/saveLoadGuard';
 import { trpc } from '../../lib/trpc';
-import { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 // ============ 單色簡約線條 SVG 圖示 ============

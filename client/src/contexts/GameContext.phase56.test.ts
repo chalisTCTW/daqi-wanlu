@@ -61,6 +61,14 @@ describe('Phase 56：宗府、攻城與關隘修正', () => {
     const settled = reducer(prepared, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH });
     expect(settled.pendingRoyalBirthNotification).toBeDefined();
     expect(settled.phase).toBe('paused');
+    expect(settled.pendingEventCheckpoint).toMatchObject({
+      notificationKey: expect.stringContaining('pendingRoyalBirthNotification'),
+      year: settled.gameYear,
+      month: settled.gameMonth,
+    });
+    const persisted = JSON.parse(JSON.stringify(settled));
+    expect(persisted.pendingRoyalBirthNotification).toEqual(settled.pendingRoyalBirthNotification);
+    expect(persisted.pendingEventCheckpoint).toEqual(settled.pendingEventCheckpoint);
     const confirmed = reducer(settled, { type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' });
     expect(confirmed.pendingRoyalBirthNotification).toBeUndefined();
     expect(confirmed.phase).toBe('playing');

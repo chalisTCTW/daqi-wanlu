@@ -58,7 +58,7 @@
 - [x] 修正失效的背景或字型載入鏈路，避免以本機快取掩蓋問題
 - [x] 上傳使用者提供的原始 edu-lishu.ttf，並令 EduLishu 名稱直接指向該原檔而非相容字型
 - [ ] 驗證開發預覽與正式網域在桌面及橫向手機下均正常呈現背景與字型
-- [ ] 在真實遊戲內頁檢查字型載入與實際 font-family，確認 EduLishu 原檔與 DaqiNotoSerif 回退字型均可載入，且不含失效預載引用
+- [x] 在真實遊戲內頁檢查字型載入與實際 font-family，確認 EduLishu 原檔與 DaqiNotoSerif 回退字型均可載入，且不含失效預載引用
 - [ ] 評估未來將遊戲介面全部改為 DaqiNotoSerif 字型 token 的範圍；本次熱修優先確保舊名稱不再連向失效資產
 
 ## Critical: 原專案視覺資產恢復

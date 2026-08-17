@@ -601,7 +601,7 @@
   color: #fff4d1;
 }
 
-.mobile-faction-chip { display: flex; align-items: center; gap: 7px; min-width: 0; text-align: left; }
+.mobile-faction-chip { min-height: 44px; display: flex; align-items: center; gap: 7px; min-width: 0; text-align: left; }
 .mobile-faction-chip span:last-child { min-width: 0; display: grid; gap: 1px; }
 .mobile-faction-chip strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .mobile-faction-chip small { color: #c3b79b; font-size: 10px; }
@@ -609,7 +609,7 @@
 .mobile-resource-strip { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: #d2c7b0; font-size: 11px; }
 .mobile-resource-strip b { color: #fff0bc; font-family: 'Quicksand', 'Noto Sans TC', sans-serif; }
 .mobile-resource-strip .is-paused { color: #ffd271; }
-.mobile-pause-button { width: 40px; height: 40px; border: 1px solid rgba(244, 207, 121, .52); border-radius: 10px; background: rgba(93, 54, 42, .78); font-size: 14px; font-weight: 900; }
+.mobile-pause-button { width: 44px; height: 44px; border: 1px solid rgba(244, 207, 121, .52); border-radius: 10px; background: rgba(93, 54, 42, .78); font-size: 14px; font-weight: 900; }
 
 .mobile-hud-bottom {
   position: absolute;

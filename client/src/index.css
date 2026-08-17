@@ -135,7 +135,7 @@
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 18%, rgba(2, 2, 7, 0.18) 55%, rgba(2, 2, 7, 0.82) 100%);
+  background: radial-gradient(ellipse at center, transparent 24%, rgba(2, 2, 7, 0.12) 62%, rgba(2, 2, 7, 0.54) 100%);
 }
 
 .prologue-copy-layer {
@@ -222,6 +222,7 @@
 .prologue-control:hover { background: rgba(118, 44, 28, 0.62); color: #fff8df; }
 .prologue-control:active { transform: scale(0.97); }
 .prologue-control--skip { color: rgba(247, 232, 196, 0.78); }
+.prologue-control--audio { border-color: rgba(248, 188, 102, 0.92); background: rgba(112, 44, 21, 0.76); }
 
 .prologue-embers,
 .prologue-banner-wind,

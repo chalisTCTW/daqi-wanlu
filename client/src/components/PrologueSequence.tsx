@@ -36,7 +36,7 @@ const NEXT_CUE_POINTS = [2_000, 8_000, 10_000, 18_000, 19_000, 20_000, 22_000, 2
 const PROLOGUE_SCENES: PrologueScene[] = [
   {
     id: 'burning-palace',
-    start: 2_000,
+    start: 0,
     end: 8_000,
     image: '/manus-storage/prologue-scene-1-burning-palace_6904b744.png',
     label: '燃燒中的日式宮殿與年幼君主的黑色剪影',
@@ -125,6 +125,7 @@ function isActive(elapsed: number, start: number, end: number) {
 
 export default function PrologueSequence({ onComplete }: PrologueSequenceProps) {
   const [elapsed, setElapsed] = useState(0);
+  const [requiresMusicGesture, setRequiresMusicGesture] = useState(false);
   const startedAt = useRef(Date.now());
   const completed = useRef(false);
   const musicRef = useRef<HTMLAudioElement | null>(null);
@@ -141,6 +142,17 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
     if (nextElapsed >= TOTAL_DURATION) finish();
   }, [finish]);
 
+  const playStoryMusic = useCallback(async () => {
+    const music = musicRef.current;
+    if (!music) return;
+    try {
+      await music.play();
+      setRequiresMusicGesture(false);
+    } catch {
+      setRequiresMusicGesture(true);
+    }
+  }, []);
+
   useEffect(() => {
     const music = musicRef.current;
     const syncMusicVolume = (event?: Event) => {
@@ -149,17 +161,25 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
       music.volume = Number.isFinite(requestedVolume) ? Math.min(1, Math.max(0, requestedVolume)) : readMusicVolume();
     };
     syncMusicVolume();
+    void playStoryMusic();
+    const resumeMusicOnFirstGesture = () => {
+      void playStoryMusic();
+    };
     window.addEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
+    window.addEventListener('pointerdown', resumeMusicOnFirstGesture, { once: true });
+    window.addEventListener('keydown', resumeMusicOnFirstGesture, { once: true });
     window.dispatchEvent(new CustomEvent(PROLOGUE_MUSIC_STATE_EVENT, { detail: { active: true } }));
     return () => {
       window.removeEventListener(MUSIC_VOLUME_CHANGE_EVENT, syncMusicVolume);
+      window.removeEventListener('pointerdown', resumeMusicOnFirstGesture);
+      window.removeEventListener('keydown', resumeMusicOnFirstGesture);
       if (music) {
         music.pause();
         music.currentTime = 0;
       }
       window.dispatchEvent(new CustomEvent(PROLOGUE_MUSIC_STATE_EVENT, { detail: { active: false } }));
     };
-  }, []);
+  }, [playStoryMusic]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -194,7 +214,7 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
             className={`prologue-scene ${active ? 'is-active' : ''}`}
             aria-hidden={!active}
             aria-label={scene.label}
-            style={{ backgroundImage: `linear-gradient(180deg, rgba(3, 4, 11, 0.18), rgba(2, 2, 7, 0.64)), url(${scene.image})` }}
+            style={{ backgroundImage: `linear-gradient(180deg, rgba(3, 4, 11, 0.08), rgba(2, 2, 7, 0.36)), url(${scene.image})` }}
           >
             {scene.motion === 'embers' && <div className="prologue-embers" aria-hidden="true" />}
             {scene.motion === 'banners' && <div className="prologue-banner-wind" aria-hidden="true" />}
@@ -250,6 +270,16 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
           <span style={{ transform: `scaleX(${elapsed / TOTAL_DURATION})` }} />
         </div>
         <div className="prologue-actions">
+          {requiresMusicGesture && (
+            <button
+              type="button"
+              className="prologue-control prologue-control--audio"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => void playStoryMusic()}
+            >
+              開啟劇情音樂
+            </button>
+          )}
           <button type="button" className="prologue-control" onClick={handleNext}>
             {visibleScene ? '快轉下一段' : '快轉劇情'}
           </button>

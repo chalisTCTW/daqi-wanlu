@@ -8,6 +8,7 @@ describe('新遊戲劇情序幕', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -19,12 +20,15 @@ describe('新遊戲劇情序幕', () => {
     render(<PrologueSequence onComplete={vi.fn()} />);
 
     expect(screen.getByText('1389年，尹末天下大亂')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '快轉劇情' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: '快轉劇情' }));
+    const openingScene = screen.getByLabelText('燃燒中的日式宮殿與年幼君主的黑色剪影');
+    expect(openingScene.className).toContain('is-active');
+    expect(openingScene.getAttribute('style')).toContain('prologue-scene-1-burning-palace');
     expect(screen.getByRole('button', { name: '快轉下一段' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '快轉下一段' }));
+    expect(screen.getByRole('button', { name: '快轉下一段' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '快轉下一段' }));
+    expect(screen.getByRole('button', { name: '快轉劇情' })).toBeTruthy();
     expect(screen.getByText('各地駐臣各個心懷鬼胎…')).toBeTruthy();
 
     act(() => {
@@ -98,5 +102,20 @@ describe('新遊戲劇情序幕', () => {
     window.removeEventListener('daqi:prologue-music-state', observeMusicState);
 
     expect(musicStates).toEqual([true, false]);
+  });
+
+  it('劇情音樂被自動播放政策阻擋時提供明確開啟控制，並可在互動後恢復播放', async () => {
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    play.mockRejectedValueOnce(new Error('autoplay blocked'))
+      .mockResolvedValueOnce(undefined);
+    render(<PrologueSequence onComplete={vi.fn()} />);
+
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: '開啟劇情音樂' })).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole('button', { name: '開啟劇情音樂' }));
+    fireEvent.click(screen.getByRole('button', { name: '開啟劇情音樂' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: '開啟劇情音樂' })).toBeNull();
   });
 });

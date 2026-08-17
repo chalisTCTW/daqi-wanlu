@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    { "storageFile": "map-bg_222a82a5.webp", "source": "ZIP", "mediaType": "image/webp", "purpose": "遊戲地圖底圖" },
+    { "storageFile": "land_mask_proper_9ec35430.png", "source": "使用者單獨提供", "mediaType": "image/png", "purpose": "SVG 陸地疆域遮罩" },
+    { "storageFile": "icon_village_6f85d293.png", "source": "ZIP", "mediaType": "image/png", "purpose": "村落圖示" },
+    { "storageFile": "icon_pass_471bf4bb.png", "source": "ZIP", "mediaType": "image/png", "purpose": "關隘圖示" },
+    { "storageFile": "icon_city_low_dae327a8.png", "source": "ZIP", "mediaType": "image/png", "purpose": "一般城池圖示" },
+    { "storageFile": "icon_city_high_d205ffe3.png", "source": "ZIP", "mediaType": "image/png", "purpose": "高階城池圖示" },
+    { "storageFile": "icon_capital_30187e87.png", "source": "ZIP", "mediaType": "image/png", "purpose": "都城圖示" },
+    { "storageFile": "tutorial-character_b1383674.png", "source": "ZIP", "mediaType": "image/png", "purpose": "教學導師人物" },
+    { "storageFile": "ukiyoe-bg_0e0476b1.png", "source": "ZIP", "mediaType": "image/png", "purpose": "首頁靜態底層背景" },
+    { "storageFile": "daqigame-menu-background_6f690d21.mp4", "source": "ZIP", "mediaType": "video/mp4", "purpose": "首頁與政權選擇背景影片" },
+    { "storageFile": "daqigame-bgm-xinyou-taixuan_81239f4e.mp3", "source": "ZIP", "mediaType": "audio/mpeg", "purpose": "常態背景音樂" },
+    { "storageFile": "prologue-story-music_00f145b1.wav", "source": "ZIP", "mediaType": "audio/wav", "purpose": "劇情序幕配樂" },
+    { "storageFile": "prologue-scene-1-burning-palace_6904b744.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 1" },
+    { "storageFile": "prologue-scene-2-factions-divided_938a9d86.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 2" },
+    { "storageFile": "prologue-scene-3-tianchi-ruins_1b8c7d3e.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 3" },
+    { "storageFile": "prologue-scene-4-spear-general_24504c3d.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 4" },
+    { "storageFile": "prologue-scene-5-wei-ying_c2031107.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 5" },
+    { "storageFile": "prologue-scene-6-jiang-yi_b201deec.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 6" },
+    { "storageFile": "prologue-scene-7-yin-zhen_9546a8a5.png", "source": "ZIP", "mediaType": "image/png", "purpose": "劇情場景 7" },
+    { "storageFile": "edu-lishu_c73fd8be.ttf", "source": "使用者單獨提供", "mediaType": "font/ttf", "purpose": "主要古風顯示字型" }
+  ]
+}

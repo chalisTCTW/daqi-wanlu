@@ -12,6 +12,10 @@ const sources = [
   readFileSync(new URL('../../shared/gameData.ts', import.meta.url), 'utf8'),
 ].join('\n');
 
+const assetManifest = JSON.parse(
+  readFileSync(new URL('../../docs/restored-assets.manifest.json', import.meta.url), 'utf8'),
+) as { schemaVersion: number; assets: Array<{ storageFile: string; source: string; mediaType: string }> };
+
 const restoredAssets = [
   'map-bg_222a82a5.webp',
   'land_mask_proper_9ec35430.png',
@@ -45,6 +49,15 @@ const staleAssetHashes = [
 describe('原始遊戲資產回歸契約', () => {
   it('關鍵圖片、影片與音訊均使用已恢復的原始資產路徑', () => {
     restoredAssets.forEach((asset) => expect(sources).toContain(asset));
+  });
+
+  it('逐檔 manifest 與恢復來源清單一致，且來源與媒體型別皆被記錄', () => {
+    expect(assetManifest.schemaVersion).toBe(1);
+    expect(assetManifest.assets.map((asset) => asset.storageFile)).toEqual(restoredAssets);
+    assetManifest.assets.forEach((asset) => {
+      expect(['ZIP', '使用者單獨提供']).toContain(asset.source);
+      expect(asset.mediaType).toContain('/');
+    });
   });
 
   it('不再引用已知會回傳 403 的舊資產雜湊', () => {

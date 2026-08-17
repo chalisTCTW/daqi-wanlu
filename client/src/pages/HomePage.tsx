@@ -163,7 +163,7 @@ export default function HomePage() {
     width: '100vw',
     overflow: 'hidden',
     position: 'relative',
-    fontFamily: "'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
+    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
   };
 
   // 古風邊框
@@ -207,7 +207,7 @@ export default function HomePage() {
     cursor: 'pointer',
     transition: 'all 0.3s cubic-bezier(0.23, 1, 0.32, 1)',
     borderRadius: 4,
-    fontFamily: "'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
+    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
     backdropFilter: 'blur(4px)',
   };
 
@@ -219,7 +219,7 @@ export default function HomePage() {
     fontSize: 16,
     borderRadius: 4,
     width: '100%',
-    fontFamily: "'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
+    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
     outline: 'none',
   };
 
@@ -234,7 +234,7 @@ export default function HomePage() {
           <div style={{ textAlign: 'center', marginBottom: 60, padding: '18px 36px 14px', borderTop: '1px solid rgba(240,208,96,0.45)', borderBottom: '1px solid rgba(240,208,96,0.35)', boxShadow: '0 0 28px rgba(15,25,50,0.36)' }}>
             <div style={{ fontSize: 11, color: '#d5bb72', letterSpacing: '0.5em', marginBottom: 8, paddingLeft: '0.5em' }}>卷 一 · 天 命 青 龍</div>
             <h1 style={{ ...titleStyle, fontSize: 'clamp(37px, 5vw, 64px)', lineHeight: 1.12, letterSpacing: '0.2em', paddingLeft: '0.2em', margin: 0, background: 'linear-gradient(180deg, #fffde2 0%, #fff08c 48%, #d6a845 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'brightness(1.2)', textShadow: 'none' }}>大祁萬年錄 風起倉見</h1>
-            <div style={{ marginTop: 12, fontSize: 13, color: '#d7c18a', letterSpacing: '0.34em', paddingLeft: '0.34em', fontFamily: "'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
+            <div style={{ marginTop: 12, fontSize: 13, color: '#d7c18a', letterSpacing: '0.34em', paddingLeft: '0.34em', fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
               天 下 紛 爭　·　六 雄 並 起
             </div>
           </div>

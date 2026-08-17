@@ -1282,7 +1282,7 @@ export default function GameMap() {
                     color: '#fff6d9',
                     zIndex: 35,
                     cursor: 'pointer',
-                    fontFamily: "'Noto Sans TC', sans-serif",
+                    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
                     fontWeight: 900,
                     fontSize: 12,
                     boxShadow: isSelected ? '0 0 0 4px rgba(255, 217, 113, 0.32), 0 4px 12px rgba(0,0,0,.55)' : '0 4px 10px rgba(0,0,0,.48)',

@@ -9,7 +9,7 @@
 }
 @font-face {
   font-family: 'EduLishu';
-  src: url('/manus-storage/NotoSerifCJKtc-Regular_b83ec88d.otf') format('opentype');
+  src: url('/manus-storage/edu-lishu_c73fd8be.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -19,7 +19,7 @@
 
 /* 古風隸書字體全域設定 */
 :root {
-  --font-ancient: 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif;
+  --font-ancient: 'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif;
   --daqi-font-scale: 1;
 }
 
@@ -763,6 +763,31 @@
 .home-setting-field input[type="range"] { width: 100%; accent-color: #e4b95d; }
 .home-layout-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .home-layout-options label { min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid rgba(246,221,152,.23); border-radius: 8px; color: #e8dfd1; font-size: 12px; line-height: 1.3; }
+
+/* 原始 EduLishu 字型恢復：手機戰略與首頁工具不再以介面適配時加入的 Noto Sans 覆寫取代原字型。 */
+.map-container,
+.map-container button,
+.map-container input,
+.map-container select,
+.map-container textarea,
+.mobile-city-detail-toggle,
+.mobile-primary-action,
+.mobile-secondary-action,
+.mobile-capital-panel,
+.mobile-city-detail-panel,
+.mobile-diplomacy-panel,
+.mobile-diplomacy-detail-toggle,
+.mobile-court-detail-toggle,
+.mobile-command-confirm-card,
+.mobile-command-confirm-actions button,
+.mobile-battle-report-card,
+.mobile-event-layer > div,
+.mobile-event-actions button,
+.mobile-report-detail-toggle,
+.home-mobile-utility-links button,
+.home-utility-panel {
+  font-family: 'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif !important;
+}
 .home-account-binding-status { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(128,169,217,.34); border-radius: 12px; background: rgba(54,77,113,.16); }
 .home-account-binding-status div { display: flex; justify-content: space-between; gap: 8px; color: #e6ddcf; font-size: 13px; }
 .home-account-binding-status span { color: #b8c4d6; text-align: right; }

@@ -91,8 +91,7 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     videos.forEach((video) => {
       expect(video.src).toContain('/manus-storage/daqigame-menu-background_6f690d21.mp4');
     });
-    expect(container.innerHTML).not.toContain('EduLishu');
-    expect(container.innerHTML).toContain('DaqiNotoSerif');
+    expect(container.innerHTML).toContain('EduLishu');
   });
 
   it('由首頁經註冊、時代選擇與教學提示後，進入只呈現決戰丹江五國的政權選擇頁', async () => {

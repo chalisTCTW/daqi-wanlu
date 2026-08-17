@@ -7,6 +7,8 @@ const sources = [
   readFileSync(new URL('./pages/FactionSelect.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('./components/PrologueSequence.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./index.css', import.meta.url), 'utf8'),
+  readFileSync(new URL('../index.html', import.meta.url), 'utf8'),
   readFileSync(new URL('../../shared/gameData.ts', import.meta.url), 'utf8'),
 ].join('\n');
 
@@ -30,6 +32,7 @@ const restoredAssets = [
   'prologue-scene-5-wei-ying_c2031107.png',
   'prologue-scene-6-jiang-yi_b201deec.png',
   'prologue-scene-7-yin-zhen_9546a8a5.png',
+  'edu-lishu_c73fd8be.ttf',
 ];
 
 const staleAssetHashes = [
@@ -46,6 +49,11 @@ describe('原始遊戲資產回歸契約', () => {
 
   it('不再引用已知會回傳 403 的舊資產雜湊', () => {
     staleAssetHashes.forEach((hash) => expect(sources).not.toContain(hash));
+  });
+
+  it('不再使用暫時生成的首頁背景，且 EduLishu 直接指向使用者提供的原字型', () => {
+    expect(sources).not.toContain('daqigame-menu-background-repaired');
+    expect(sources).toContain("font-family: 'EduLishu'");
   });
 
   it('人物相關 UI 使用已恢復的教學導師原圖，且不依賴失效的外部人才或君主肖像', () => {

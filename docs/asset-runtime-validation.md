@@ -29,6 +29,16 @@
 | 開發預覽：遊戲教學覆蓋層 | 導師人物與字型 | 原始導師圖片 `tutorial-character_b1383674.png` 已完整載入，像素為 480 × 768；EduLishu 可載入，覆蓋層 computed `font-family` 以 EduLishu 為首；無失效預載引用。 |
 | 正式網域首頁桌面（1280 × 1100） | 原始字型與媒體 | EduLishu 可載入，主標題 computed `font-family` 以 EduLishu 為首；原始背景影片為 `readyState: 4`、播放中且無錯誤；無失效預載引用。 |
 | 正式網域首頁（版本 `1ba89f47`） | 發布後複驗 | EduLishu 可載入，主標題 computed `font-family` 仍以 EduLishu 為首；原始背景影片為 `readyState: 4`、播放中且無錯誤。 |
+| 正式網域測試帳號流程 | 註冊後工作階段 | 使用者指定帳號註冊成功後，正式站直接進入新遊戲的劇情序幕，表示帳號建立與登入工作階段已成立；後續仍將以登出後重新登入驗證持久帳密。 |
+| 正式網域測試帳號劇情序幕 | 原始音訊與字型 | EduLishu 可載入，劇情覆蓋層 computed `font-family` 以 EduLishu 為首；常態背景音樂暫停、原始劇情音訊 `readyState: 4`、播放中且無錯誤。 |
+| 正式網域測試帳號時代選擇 | 原始背景與字型 | EduLishu 可載入；頁面已實際引用原始 `ukiyoe-bg_0e0476b1.png` 背景。 |
+| 正式網域測試帳號教學選項 | 原始導師圖片與字型 | EduLishu 可載入，教學卡的 computed `font-family` 以 EduLishu 為首；原始導師圖 `tutorial-character_b1383674.png` 已完整載入，尺寸為 480 × 768。 |
+| 正式網域測試帳號政權選擇 | EduLishu、地圖與遮罩 | EduLishu 可載入，主標題 computed `font-family` 以 EduLishu 為首；SVG `image` 同時實際引用原始 `map-bg_222a82a5.webp` 與 `land_mask_proper_9ec35430.png`，皆為 2048 × 1458。 |
+| 正式網域測試帳號遊戲地圖 | 原始地圖、圖示、導師及字型 | EduLishu 可載入，地圖容器 computed `font-family` 以 EduLishu 為首；原始地圖 `map-bg_222a82a5.webp` 已完整載入（2048 × 1457），SVG 實際引用陸地遮罩、關隘、首都、城池及村落原始圖示；遊戲內導師圖亦已完整載入（480 × 768）。 |
+| 正式網域測試帳號重新登入 | 帳密持久性 | 以既有程序登出後，使用同一組指定帳密重新登入成功，並再次進入劇情序幕；帳號可供後續登入與檢查。 |
+| 正式網域測試帳號劇情序幕（七段） | 原始場景、音訊與字型 | 同一個正式序幕 DOM 實際掛載七個 `.prologue-scene` 節點，分別引用 `prologue-scene-1-burning-palace`、`-2-factions-divided`、`-3-tianchi-ruins`、`-4-spear-general`、`-5-wei-ying`、`-6-jiang-yi`、`-7-yin-zhen` 的原始 PNG；劇情音訊為原始 `prologue-story-music_00f145b1.wav`，`readyState: 4`、播放中且無錯誤；EduLishu 可載入並為劇情覆蓋層字型堆疊首位。 |
+| 開發預覽首頁桌面 | 原始影片、字型與入口 | EduLishu 可載入，主標題 computed `font-family` 以 EduLishu 為首；原始背景影片 `readyState: 4`、播放中且無錯誤；註冊、讀檔與新存檔入口均為 57px，設定與更新快訊入口均為 44px。 |
+| 開發預覽首頁橫向手機（896 × 414） | 原始影片、字型與入口 | 首頁原始背景影片與 EduLishu 正常呈現；主要入口、設定及更新快訊均完整可見，沒有裁切或重疊。 |
 | 正式網域 | 逐檔可用性 | `ASSET_BASE_URL=https://dqm-game-cbkmy3rg.manus.space pnpm assets:verify`：20/20 項為 HTTP 200。 |
 
 ## 十六類手機戰報：逐類尺寸驗證

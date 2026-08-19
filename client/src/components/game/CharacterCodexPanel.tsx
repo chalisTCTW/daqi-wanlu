@@ -132,7 +132,7 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
               <div className="character-codex-locked">
                 <span>秘</span>
                 <h3>人物尚未收錄</h3>
-                <p>當本局擁有江逸後，即可解鎖其基本生平、卡牌與人物條件。</p>
+                <p>當帳號於任一戰局持有{entry.name}後，即可永久收錄其基本生平、卡牌與人物篇條件。</p>
               </div>
             )}
           </article>

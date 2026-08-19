@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
+import { trpc } from '../lib/trpc';
 
 export const PEACE_TRUCE_MONTHS = 12;
 export const PEACE_TRUCE_DURATION_MS = PEACE_TRUCE_MONTHS * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
@@ -213,6 +214,41 @@ export interface CharacterCodexProgress {
   stories: Record<string, { unlockedAt: number }>;
   /** 人物篇需跨多個完成事件判定時，保存不影響既有規則的圖鑑見聞進度。 */
   conditions?: Record<string, boolean>;
+}
+
+export type AccountCodexProgress = Record<string, CharacterCodexProgress>;
+
+/** 以聯集方式合併帳號與戰局圖鑑，永久保留任一方已解鎖的角色、故事與完成條件。 */
+export function mergeCharacterCodexProgress(base: AccountCodexProgress = {}, incoming: AccountCodexProgress = {}): AccountCodexProgress {
+  const merged: AccountCodexProgress = { ...base };
+  for (const [entryId, incomingProgress] of Object.entries(incoming)) {
+    const current = merged[entryId];
+    if (!current) {
+      merged[entryId] = {
+        unlockedAt: incomingProgress.unlockedAt,
+        stories: { ...incomingProgress.stories },
+        ...(incomingProgress.conditions ? { conditions: { ...incomingProgress.conditions } } : {}),
+      };
+      continue;
+    }
+    const stories = { ...current.stories };
+    for (const [storyId, incomingStory] of Object.entries(incomingProgress.stories || {})) {
+      const currentStory = stories[storyId];
+      stories[storyId] = currentStory
+        ? { unlockedAt: Math.min(currentStory.unlockedAt, incomingStory.unlockedAt) }
+        : { ...incomingStory };
+    }
+    const conditions = { ...(current.conditions || {}) };
+    for (const [conditionId, completed] of Object.entries(incomingProgress.conditions || {})) {
+      if (completed) conditions[conditionId] = true;
+    }
+    merged[entryId] = {
+      unlockedAt: Math.min(current.unlockedAt, incomingProgress.unlockedAt),
+      stories,
+      ...(Object.keys(conditions).length ? { conditions } : {}),
+    };
+  }
+  return merged;
 }
 
 type CodexNotification = { entryId: string; storyId?: string; title: string; message: string };
@@ -968,6 +1004,7 @@ export type GameAction =
   | { type: 'WITHDRAW_PASSAGE'; targetFactionId: string; ministerId?: string; factionId?: string }
   // 存檔/讀檔
   | { type: 'SET_PLAYER'; nickname: string }
+  | { type: 'MERGE_ACCOUNT_CODEX'; progress: AccountCodexProgress }
   | { type: 'SET_ERA'; era: string }
   | { type: 'LOAD_GAME'; savedState: GameState }
   | { type: 'RETURN_TO_MENU' }
@@ -1471,6 +1508,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'START_GAME': {
       const newState = initGameForFaction(action.factionId, action.era || state.era);
+      newState.characterCodex = mergeCharacterCodexProgress(newState.characterCodex, state.characterCodex);
       // 開啟教學的新局自動顯示任務選單；進度一律自本局重新開始。
       newState.tutorialEnabled = state.tutorialEnabled;
       newState.tutorialVisible = state.tutorialEnabled;
@@ -1486,14 +1524,18 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     case 'SET_PLAYER': {
       return { ...state, playerNickname: action.nickname };
     }
+    case 'MERGE_ACCOUNT_CODEX': {
+      return { ...state, characterCodex: mergeCharacterCodexProgress(state.characterCodex, action.progress) };
+    }
     case 'SET_ERA': {
       return { ...state, era: action.era };
     }
     case 'LOAD_GAME': {
-      return normalizeLoadedGame(action.savedState);
+      const loaded = normalizeLoadedGame(action.savedState);
+      return { ...loaded, characterCodex: mergeCharacterCodexProgress(loaded.characterCodex, state.characterCodex) };
     }
     case 'RETURN_TO_MENU': {
-      return { ...createInitialState(), playerNickname: state.playerNickname };
+      return { ...createInitialState(), playerNickname: state.playerNickname, characterCodex: state.characterCodex };
     }
     case 'TICK': {
       if (state.phase !== 'playing') return state;
@@ -6880,6 +6922,32 @@ const GameContext = createContext<GameContextType | null>(null);
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const lastTickRef = useRef<number>(Date.now());
+  const playerQuery = trpc.player.me.useQuery(undefined, { retry: false, staleTime: 60_000 });
+  // 首頁單元測試會以精簡 player API mock 掛載 GameProvider；正式 tRPC client 一律提供 codex router。
+  const codexApi = (trpc as any).codex;
+  const accountCodexQuery = codexApi?.get?.useQuery(undefined, { enabled: Boolean(playerQuery.data), staleTime: 0 });
+  const syncAccountCodex = codexApi?.sync?.useMutation();
+  const lastSyncedCodexRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!playerQuery.data || !accountCodexQuery?.data?.progress) return;
+    dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress: accountCodexQuery.data.progress });
+  }, [playerQuery.data?.id, accountCodexQuery?.data?.progress]);
+
+  useEffect(() => {
+    if (!playerQuery.data || !syncAccountCodex) {
+      lastSyncedCodexRef.current = '';
+      return;
+    }
+    const serialized = JSON.stringify(state.characterCodex || {});
+    if (serialized === lastSyncedCodexRef.current) return;
+    syncAccountCodex.mutate({ progress: state.characterCodex || {} }, {
+      onSuccess: ({ progress }: { progress: AccountCodexProgress }) => {
+        lastSyncedCodexRef.current = JSON.stringify(progress);
+        dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress });
+      },
+    });
+  }, [playerQuery.data?.id, state.characterCodex, syncAccountCodex]);
 
   useEffect(() => {
     if (state.phase !== 'playing') {

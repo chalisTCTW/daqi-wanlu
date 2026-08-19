@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONSTANTS, POLICY_TREES } from '../../../shared/gameData';
-import { initGameForFaction, maybeUnlockJiangYiDaijingPeace, reducer, type GameState } from './GameContext';
+import { initGameForFaction, maybeUnlockJiangYiDaijingPeace, mergeCharacterCodexProgress, reducer, type GameState } from './GameContext';
 
 function createJiangYiState(): GameState {
   const state = initGameForFaction('xiao', 'tianming');
@@ -224,5 +224,48 @@ describe('風雲史錄：江逸', () => {
     const next = reducer(reacquired, { type: 'ASSIGN_TALENT', factionId: 'xiao', talentId: 't-li-zhong-ge', role: 'minister', officeId: 'sicheng' });
 
     expect(next.characterCodex?.['t-li-zhong-ge']?.stories['li-zhongge-resist-fields']).toEqual({ unlockedAt: expect.any(Number) });
+  });
+
+  it('帳號級收藏以聯集合併保留最早解鎖時間、既有故事與條件，不會被較舊戰局覆寫', () => {
+    const accountProgress = {
+      't-jiang-yi': {
+        unlockedAt: 100,
+        stories: { 'jiang-yi-policy': { unlockedAt: 200 } },
+        conditions: { 'policy-completed': true },
+      },
+    };
+    const olderSaveProgress = {
+      't-jiang-yi': {
+        unlockedAt: 150,
+        stories: {},
+        conditions: {},
+      },
+    };
+
+    const merged = mergeCharacterCodexProgress(accountProgress, olderSaveProgress);
+
+    expect(merged['t-jiang-yi']).toEqual(accountProgress['t-jiang-yi']);
+  });
+
+  it('帳號已解鎖的江逸人物篇在改選安氏丹陽新局與讀取較舊存檔後仍可閱讀', () => {
+    const accountState = initGameForFaction('xiao', 'tianming');
+    accountState.characterCodex = {
+      't-jiang-yi': { unlockedAt: 100, stories: { 'jiang-yi-policy': { unlockedAt: 200 }, 'jiang-yi-first-war': { unlockedAt: 300 } } },
+    };
+
+    const newAnGame = reducer(accountState, { type: 'START_GAME', factionId: 'an', era: 'tianming' });
+    expect(newAnGame.characterCodex?.['t-jiang-yi']?.stories).toMatchObject({
+      'jiang-yi-policy': { unlockedAt: 200 },
+      'jiang-yi-first-war': { unlockedAt: 300 },
+    });
+
+    const oldSave = initGameForFaction('an', 'tianming');
+    oldSave.characterCodex = { 't-wei-ying': { unlockedAt: 400, stories: {} } };
+    const loaded = reducer(accountState, { type: 'LOAD_GAME', savedState: JSON.parse(JSON.stringify(oldSave)) });
+    expect(loaded.characterCodex?.['t-jiang-yi']?.stories).toMatchObject({
+      'jiang-yi-policy': { unlockedAt: 200 },
+      'jiang-yi-first-war': { unlockedAt: 300 },
+    });
+    expect(loaded.characterCodex?.['t-wei-ying']).toEqual({ unlockedAt: 400, stories: {} });
   });
 });

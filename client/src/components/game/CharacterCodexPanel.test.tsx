@@ -73,6 +73,20 @@ describe('風雲史錄江逸面板', () => {
     expect(screen.getByText('解鎖條件：任命魏英為任一朝臣，並由他主持任一項政策。')).toBeTruthy();
   });
 
+  it('魏英未收錄時使用正確人物名稱，並以統一側欄卡片呈現所有人物', () => {
+    const state = initGameForFaction('xiao', 'tianming');
+    const { container } = render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '查看人物圖鑑：魏英，尚未收錄' }));
+    expect(screen.getByText('當帳號於任一戰局持有魏英後，即可永久收錄其基本生平、卡牌與人物篇條件。')).toBeTruthy();
+    expect(screen.queryByText('當帳號於任一戰局持有江逸後，即可永久收錄其基本生平、卡牌與人物篇條件。')).toBeNull();
+
+    const cards = document.body.querySelectorAll('.character-codex-list-card');
+    expect(cards).toHaveLength(3);
+    expect(Array.from(cards).every((card) => card.tagName === 'BUTTON')).toBe(true);
+    expect(container).toBeTruthy();
+  });
+
   it('魏英兩篇人物篇解鎖後可閱讀正式全文並重看', () => {
     const state = initGameForFaction('an', 'tianming');
     state.characterCodex = {

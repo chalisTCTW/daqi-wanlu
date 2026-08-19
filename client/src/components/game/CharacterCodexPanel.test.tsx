@@ -7,12 +7,13 @@ import { CharacterCodexPanel } from './CharacterCodexPanel';
 
 afterEach(cleanup);
 
-describe('風雲秘史錄江逸面板', () => {
+describe('風雲史錄江逸面板', () => {
   it('呈現使用者提供的江逸原始肖像、基礎史傳與兩項鎖定人物篇', () => {
     const state = initGameForFaction('xiao', 'tianming');
     render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
 
-    expect(screen.getByRole('heading', { name: '風雲秘史錄' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '風雲史錄' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '風雲史錄' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: '江逸' })).toBeTruthy();
     expect(screen.getByText(/大祁首任相國/)).toBeTruthy();
     expect(screen.getByText('未解鎖・故事一・相國初政')).toBeTruthy();

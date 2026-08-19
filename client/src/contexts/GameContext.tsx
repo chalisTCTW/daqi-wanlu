@@ -207,7 +207,7 @@ export interface TalentAssignment {
   yearAppointed?: number;  // 任用年份（用於年齡死亡計算）
 }
 
-/** 風雲秘史錄進度屬於戰局見聞；角色內容仍維持於共用靜態資料。 */
+/** 風雲史錄進度屬於戰局見聞；角色內容仍維持於共用靜態資料。 */
 export interface CharacterCodexProgress {
   unlockedAt: number;
   stories: Record<string, { unlockedAt: number }>;
@@ -443,7 +443,7 @@ export interface GameState {
   talentAssignments: Record<string, { type: 'policy' | 'diplomacy' | 'training'; policyKey?: string; diplomacyId?: string; armyId?: string }>;
   // 叛軍系統
   rebelFactions: Record<string, { id: string; name: string; color: string; cities: string[]; capital: string; food: number; troops: number; isAI: boolean; isPlayer: boolean; allies: string[]; atWarWith: string[]; difficulty: number; ruler: string; relations: Record<string, number> }>;  // 叛軍國家
-  /** 本局遇見與行動所解鎖的風雲秘史錄角色及人物篇。 */
+  /** 本局遇見與行動所解鎖的風雲史錄角色及人物篇。 */
   characterCodex?: Record<string, CharacterCodexProgress>;
   /** 圖鑑解鎖提示；與既有阻塞事件檢查點一起持久化。 */
   pendingCodexNotification?: { entryId: string; storyId?: string; title: string; message: string };
@@ -832,12 +832,12 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
     type: 'info',
   });
 
-  // 首版風雲秘史錄：本局持有江逸時，即解鎖其基礎人物卡與史傳。
+  // 首版風雲史錄：本局持有江逸時，即解鎖其基礎人物卡與史傳。
   if (factionId === 'xiao' && state.courtTalents.xiao?.some((talent) => talent.talentId === 't-jiang-yi')) {
     state.characterCodex!['t-jiang-yi'] = { unlockedAt: Date.now(), stories: {} };
     state.pendingCodexNotification = {
       entryId: 't-jiang-yi',
-      title: '風雲秘史錄・江逸',
+      title: '風雲史錄・江逸',
       message: '已收錄江逸的基本生平、卡牌與人物篇解鎖條件。',
     };
   }
@@ -5751,7 +5751,7 @@ function unlockJiangYiCodexStory(state: GameState, storyId: 'jiang-yi-policy' | 
     pendingCodexNotification: { entryId, storyId, title: story.title, message: story.message },
     logs: [...state.logs.slice(-50), {
       id: `codex-${storyId}-${Date.now()}`,
-      text: `風雲秘史錄：${story.message}`,
+      text: `風雲史錄：${story.message}`,
       time: Date.now(),
       type: 'info',
     }],

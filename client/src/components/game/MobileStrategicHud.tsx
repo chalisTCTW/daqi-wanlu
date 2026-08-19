@@ -99,7 +99,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
         <button className="mobile-pause-button" onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}>
           {state.phase === 'paused' ? '續' : '停'}
         </button>
-        <button className="mobile-codex-button" onClick={() => setShowCodex(true)} aria-label="開啟風雲秘史錄">秘</button>
+        <button className="mobile-codex-button" onClick={() => setShowCodex(true)} aria-label="開啟風雲史錄">秘</button>
       </header>
 
       {isPlayerArmy && selectedArmy && (
@@ -191,7 +191,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'policy' }); setDrawer(null); }}>政策律令</button>
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'royal' }); setDrawer(null); }}>宗府</button>
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'bureau' }); setDrawer(null); }}>計府建設</button>
-                <button style={actionButtonStyle} onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲秘史錄</button>
+                <button style={actionButtonStyle} onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲史錄</button>
               </div>
             )}
           </section>
@@ -204,7 +204,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
         <div className="character-codex-notification mobile-codex-notification" role="alert">
           <span className="character-codex-notification-seal">秘</span>
           <div>
-            <p>風雲秘史錄解鎖</p>
+            <p>風雲史錄解鎖</p>
             <strong>{state.pendingCodexNotification.title}</strong>
             <span>{state.pendingCodexNotification.message}</span>
           </div>

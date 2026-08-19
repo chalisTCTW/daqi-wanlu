@@ -1139,7 +1139,7 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* ============ 風雲秘史錄 ============ */
+/* ============ 風雲史錄 ============ */
 .codex-entry-button {
   letter-spacing: 0.06em;
   border-color: rgba(218, 190, 111, 0.55);
@@ -1150,11 +1150,15 @@
   z-index: 2147483645;
   display: grid;
   place-items: center;
+  box-sizing: border-box;
   padding: 24px;
+  overflow: auto;
   background: rgba(4, 7, 13, 0.78);
   backdrop-filter: blur(8px);
 }
 .character-codex-panel {
+  display: flex;
+  flex-direction: column;
   width: min(1080px, 100%);
   max-height: min(760px, calc(100dvh - 48px));
   overflow: hidden;
@@ -1235,19 +1239,35 @@
   .codex-entry-button { min-height: 44px; padding: 6px 10px !important; }
   .mobile-codex-button { min-width: 44px; min-height: 44px; border: 1px solid rgba(229, 190, 102, 0.68); background: linear-gradient(180deg, rgba(81, 59, 30, 0.96), rgba(41, 33, 24, 0.98)); color: #f7d980; font-family: var(--font-ancient); font-size: 22px; line-height: 1; box-shadow: inset 0 0 0 1px rgba(255, 237, 169, 0.08); }
   .mobile-codex-notification { top: max(58px, env(safe-area-inset-top)); }
-  .character-codex-overlay { padding: 0; }
-  .character-codex-panel { width: 100%; height: 100dvh; max-height: none; border: 0; }
+  .character-codex-overlay {
+    place-items: center;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    overflow: auto;
+  }
+  .character-codex-panel {
+    width: min(860px, calc(100vw - 24px));
+    height: auto;
+    max-height: calc(100dvh - 24px);
+    min-height: 0;
+    border: 1px solid rgba(212, 176, 94, 0.68);
+  }
   .character-codex-header { min-height: 56px; padding: 7px 14px; }
   .character-codex-header h2 { font-size: 23px; }
   .character-codex-header p { font-size: 13px; }
   .character-codex-close { min-height: 44px; font-size: 16px; }
-  .character-codex-body { grid-template-columns: 165px minmax(0, 1fr); min-height: 0; height: calc(100dvh - 56px); max-height: none; }
+  .character-codex-body {
+    flex: 1;
+    grid-template-columns: 145px minmax(0, 1fr);
+    min-height: 0;
+    height: auto;
+    max-height: calc(100dvh - 80px);
+  }
   .character-codex-list { padding: 10px; }
   .character-codex-list-card { grid-template-columns: 42px 1fr; padding: 6px; }
   .character-codex-list-card img { width: 42px; height: 54px; }
   .character-codex-list-card strong { font-size: 16px; }
   .character-codex-list-card span, .character-codex-list-hint { font-size: 14px; }
-  .character-codex-detail { padding: 16px; }
+  .character-codex-detail { min-height: 0; padding: 16px; overscroll-behavior: contain; }
   .character-codex-hero { grid-template-columns: 120px minmax(0, 1fr); gap: 14px; padding-bottom: 14px; }
   .character-codex-hero > img { width: 120px; }
   .character-codex-identity h3 { margin: 4px 0; font-size: 31px; }

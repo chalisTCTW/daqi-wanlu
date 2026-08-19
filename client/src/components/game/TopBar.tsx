@@ -326,7 +326,7 @@ export function TopBar() {
             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}
         >
-          風雲秘史錄
+          風雲史錄
         </button>
         <button
           onClick={() => { setShowFileDialog(true); setFileDialogTab('save'); }}
@@ -360,7 +360,7 @@ export function TopBar() {
         <div className="character-codex-notification" role="alert">
           <span className="character-codex-notification-seal">秘</span>
           <div>
-            <p>風雲秘史錄解鎖</p>
+            <p>風雲史錄解鎖</p>
             <strong>{state.pendingCodexNotification.title}</strong>
             <span>{state.pendingCodexNotification.message}</span>
           </div>

@@ -13,7 +13,7 @@ function createJiangYiState(): GameState {
   return state;
 }
 
-describe('風雲秘史錄：江逸', () => {
+describe('風雲史錄：江逸', () => {
   it('選擇蕭氏大祁時，因已擁有江逸而收錄基礎人物卡與解鎖通知', () => {
     const state = initGameForFaction('xiao', 'tianming');
 
@@ -23,7 +23,7 @@ describe('風雲秘史錄：江逸', () => {
     });
     expect(state.pendingCodexNotification).toMatchObject({
       entryId: 't-jiang-yi',
-      title: '風雲秘史錄・江逸',
+      title: '風雲史錄・江逸',
     });
   });
 

@@ -22,12 +22,12 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
   const unlocked = Boolean(progress?.unlockedAt);
 
   return (
-    <div className="character-codex-overlay" role="dialog" aria-modal="true" aria-label="風雲秘史錄">
+    <div className="character-codex-overlay" role="dialog" aria-modal="true" aria-label="風雲史錄">
       <section className="character-codex-panel">
         <header className="character-codex-header">
           <div>
             <p>人物圖鑑</p>
-            <h2>風雲秘史錄</h2>
+            <h2>風雲史錄</h2>
           </div>
           <button className="character-codex-close" onClick={onClose}>返回戰局</button>
         </header>

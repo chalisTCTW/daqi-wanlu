@@ -38,7 +38,10 @@ export function registerStorageProxy(app: Express) {
         return;
       }
 
-      res.set("Cache-Control", "no-store");
+      // 僅快取短時間的重新導向，讓同一頁面中的原始媒體可重用簽名 URL，
+      // 避免每次重繪皆重新請求 presign 端點而導致圖片慢載入或觸發限流。
+      // 不快取於共享 CDN，避免過期簽名 URL 被跨使用者重放。
+      res.set("Cache-Control", "private, max-age=120, stale-while-revalidate=30");
       res.redirect(307, url);
     } catch (err) {
       console.error("[StorageProxy] failed:", err);

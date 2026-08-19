@@ -115,13 +115,38 @@
   inset: -2%;
   z-index: 0;
   opacity: 0;
-  background-size: cover;
-  background-position: center;
+  overflow: hidden;
   transition: opacity 0.5s ease-in-out;
   animation: prologueKenBurns 10s ease-in-out infinite alternate;
 }
 
 .prologue-scene.is-active { opacity: 1; }
+
+.prologue-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(3, 4, 11, 0.08), rgba(2, 2, 7, 0.36));
+}
+
+.prologue-scene-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.prologue-loading-state {
+  align-self: center;
+  color: rgba(253, 242, 206, 0.9);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
 
 .prologue-vignette {
   position: absolute;

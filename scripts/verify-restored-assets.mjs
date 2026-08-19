@@ -10,14 +10,21 @@ if (!baseUrl) {
 const manifestUrl = new URL('../docs/restored-assets.manifest.json', import.meta.url);
 const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
 const root = baseUrl.replace(/\/$/, '');
-const intervalMs = Math.max(0, Number.parseInt(process.env.ASSET_VERIFY_INTERVAL_MS || '750', 10) || 750);
+const parsedIntervalMs = Number.parseInt(process.env.ASSET_VERIFY_INTERVAL_MS ?? '750', 10);
+const parsedRequestTimeoutMs = Number.parseInt(process.env.ASSET_VERIFY_TIMEOUT_MS ?? '10000', 10);
+const intervalMs = Math.max(0, Number.isNaN(parsedIntervalMs) ? 750 : parsedIntervalMs);
+const requestTimeoutMs = Math.max(1000, Number.isNaN(parsedRequestTimeoutMs) ? 10000 : parsedRequestTimeoutMs);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const results = [];
 for (const [index, asset] of manifest.assets.entries()) {
   const url = `${root}/manus-storage/${asset.storageFile}`;
   try {
-    const response = await fetch(url, { method: 'HEAD', redirect: 'follow' });
+    const response = await fetch(url, {
+      method: 'HEAD',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
     const contentType = response.headers.get('content-type') || 'MISSING';
     const normalizedContentType = contentType.split(';')[0].trim().toLowerCase();
     const expectedContentType = asset.mediaType.toLowerCase();
@@ -67,4 +74,4 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
-console.log(`原始資產可用性檢查通過：${results.length}/${results.length} 項均為 HTTP 2xx，且 MIME 與 manifest 相符。檢查間隔：${intervalMs}ms。`);
+console.log(`原始資產可用性檢查通過：${results.length}/${results.length} 項均為 HTTP 2xx，且 MIME 與 manifest 相符。檢查間隔：${intervalMs}ms；單筆逾時：${requestTimeoutMs}ms。`);

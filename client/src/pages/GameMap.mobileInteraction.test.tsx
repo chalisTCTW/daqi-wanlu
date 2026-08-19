@@ -77,7 +77,7 @@ describe('GameMap 行動戰略觸控流程', () => {
     expect(updatedCanvas.getAttribute('data-mobile-command-target')).toBe(targetCity.id);
   });
 
-  it('以 HTML 圖像容器載入城池、關隘與村落原始圖示，避免 SVG image 重新導向破圖', () => {
+  it('以 HTML 圖像容器載入城池、關隘與村落原始圖示，提供載入中、失敗重試並避免 SVG image 重新導向破圖', () => {
     const state = initGameForFaction('xiao') as any;
     gameContextMock.current = { state, dispatch: vi.fn() };
 
@@ -89,6 +89,32 @@ describe('GameMap 行動戰略觸控流程', () => {
     expect(imageSources).toContain('/manus-storage/icon_pass_471bf4bb.png');
     expect(imageSources).toContain('/manus-storage/icon_village_6f85d293.png');
     expect(container.querySelectorAll('svg image').length).toBeGreaterThan(0); // 地圖遮罩仍可使用 SVG image。
+
+    for (const source of [
+      '/manus-storage/icon_city_low_dae327a8.png',
+      '/manus-storage/icon_pass_471bf4bb.png',
+      '/manus-storage/icon_village_6f85d293.png',
+    ]) {
+      const image = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.getAttribute('src') === source);
+      expect(image).toBeTruthy();
+      expect(image?.parentElement?.getAttribute('data-media-status')).toBe('loading');
+
+      fireEvent.load(image!);
+      expect(image?.parentElement?.getAttribute('data-media-status')).toBe('ready');
+
+      fireEvent.error(image!);
+      const retriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=1'));
+      expect(retriedImage).toBeTruthy();
+      fireEvent.error(retriedImage!);
+      expect(retriedImage?.parentElement?.getAttribute('data-media-status')).toBe('failed');
+
+      const retryButton = retriedImage?.parentElement?.querySelector('button') as HTMLButtonElement;
+      expect(retryButton?.textContent).toContain('重試');
+      fireEvent.click(retryButton!);
+      const manuallyRetriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=2'));
+      fireEvent.load(manuallyRetriedImage!);
+      expect(manuallyRetriedImage?.parentElement?.getAttribute('data-media-status')).toBe('ready');
+    }
   });
 
   it.each([

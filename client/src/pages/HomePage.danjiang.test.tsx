@@ -136,6 +136,31 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     expect(screen.queryByText('韓氏汐州')).toBeNull();
   });
 
+  it('新存檔完成註冊後會實際掛載序章，並在第一張原始場景載入後自動推進', async () => {
+    render(
+      <GameProvider>
+        <HomePage />
+      </GameProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '註冊帳號' }));
+    await completeCloudTransition();
+    fireEvent.change(screen.getByPlaceholderText('玩家暱稱'), { target: { value: '序章驗證玩家' } });
+    fireEvent.change(screen.getByPlaceholderText('密碼'), { target: { value: 'safe-test-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '註冊並開始' }));
+    await act(async () => { await Promise.resolve(); });
+    await completeCloudTransition();
+
+    expect(screen.getByLabelText('大祁萬年錄劇情序幕')).toBeTruthy();
+    const openingScene = document.querySelector<HTMLImageElement>('.prologue-scene-media[src*="prologue-scene-1-burning-palace"]');
+    expect(openingScene).toBeTruthy();
+    fireEvent.load(openingScene!);
+    await act(async () => {
+      vi.advanceTimersByTime(1_100);
+    });
+    expect(screen.getByLabelText('劇情進度：第 1 秒，共 51 秒')).toBeTruthy();
+  });
+
   it('既有存檔讀取入口會直接進入存檔列表，不播放新遊戲劇情序幕', async () => {
     render(
       <GameProvider>

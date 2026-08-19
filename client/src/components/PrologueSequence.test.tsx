@@ -4,6 +4,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrologueSequence, { PROLOGUE_COPY_SCALE } from './PrologueSequence';
 
+function signalOpeningSceneReady() {
+  const openingImage = document.querySelector<HTMLImageElement>('.prologue-scene-media[src*="prologue-scene-1-burning-palace"]');
+  if (!openingImage) throw new Error('opening scene image was not rendered');
+  fireEvent.load(openingImage);
+}
+
 describe('新遊戲劇情序幕', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -22,7 +28,8 @@ describe('新遊戲劇情序幕', () => {
     expect(screen.getByText('1389年，尹末天下大亂')).toBeTruthy();
     const openingScene = screen.getByLabelText('燃燒中的日式宮殿與年幼君主的黑色剪影');
     expect(openingScene.className).toContain('is-active');
-    expect(openingScene.getAttribute('style')).toContain('prologue-scene-1-burning-palace');
+    expect(openingScene.querySelector('img')?.getAttribute('src')).toContain('prologue-scene-1-burning-palace');
+    signalOpeningSceneReady();
     expect(screen.getByRole('button', { name: '快轉下一段' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '快轉下一段' }));
@@ -53,6 +60,7 @@ describe('新遊戲劇情序幕', () => {
 
   it('同時出現的文本會按出現先後分別置於中央上方與下方，並保留 75% 字級標記', () => {
     render(<PrologueSequence onComplete={vi.fn()} />);
+    signalOpeningSceneReady();
 
     act(() => {
       vi.advanceTimersByTime(10_100);
@@ -72,6 +80,7 @@ describe('新遊戲劇情序幕', () => {
 
   it('在角色介紹段落顯示左下姓名與 75% 語錄，並在結尾黑幕顯示第一章章回標題', () => {
     render(<PrologueSequence onComplete={vi.fn()} />);
+    signalOpeningSceneReady();
 
     act(() => {
       vi.advanceTimersByTime(35_100);
@@ -117,5 +126,22 @@ describe('新遊戲劇情序幕', () => {
     await act(async () => { await Promise.resolve(); });
     expect(play).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', { name: '開啟劇情音樂' })).toBeNull();
+  });
+
+  it('在第一張場景載入前顯示載入狀態，載入完成後才自動推進時間線', () => {
+    render(<PrologueSequence onComplete={vi.fn()} />);
+
+    expect(screen.getByRole('status').textContent).toContain('正在載入序章');
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByLabelText('劇情進度：第 0 秒，共 51 秒')).toBeTruthy();
+
+    signalOpeningSceneReady();
+    act(() => {
+      vi.advanceTimersByTime(1_100);
+    });
+    expect(screen.getByLabelText('劇情進度：第 1 秒，共 51 秒')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

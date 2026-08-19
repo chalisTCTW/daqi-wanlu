@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { formatK } from '../../lib/utils';
 import { GAME_CONSTANTS } from '../../../../shared/gameData';
+import { CharacterCodexPanel } from './CharacterCodexPanel';
 
 type MobileStrategicHudProps = {
   commandTargetId: string | null;
@@ -26,6 +27,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
   const { state, dispatch } = useGame();
   const [drawer, setDrawer] = useState<DrawerName>(null);
   const [pendingCommand, setPendingCommand] = useState<'deploy' | 'attack' | 'supply' | null>(null);
+  const [showCodex, setShowCodex] = useState(false);
   const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
   const selectedArmy = state.selectedArmyId ? state.armies[state.selectedArmyId] : null;
   const isPlayerArmy = Boolean(selectedArmy && selectedArmy.factionId === state.playerFactionId);
@@ -97,6 +99,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
         <button className="mobile-pause-button" onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}>
           {state.phase === 'paused' ? '續' : '停'}
         </button>
+        <button className="mobile-codex-button" onClick={() => setShowCodex(true)} aria-label="開啟風雲秘史錄">秘</button>
       </header>
 
       {isPlayerArmy && selectedArmy && (
@@ -188,9 +191,25 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'policy' }); setDrawer(null); }}>政策律令</button>
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'royal' }); setDrawer(null); }}>宗府</button>
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'bureau' }); setDrawer(null); }}>計府建設</button>
+                <button style={actionButtonStyle} onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲秘史錄</button>
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {showCodex && <CharacterCodexPanel state={state} onClose={() => setShowCodex(false)} />}
+
+      {state.pendingCodexNotification && (
+        <div className="character-codex-notification mobile-codex-notification" role="alert">
+          <span className="character-codex-notification-seal">秘</span>
+          <div>
+            <p>風雲秘史錄解鎖</p>
+            <strong>{state.pendingCodexNotification.title}</strong>
+            <span>{state.pendingCodexNotification.message}</span>
+          </div>
+          <button onClick={() => setShowCodex(true)}>閱覽</button>
+          <button aria-label="確認圖鑑解鎖" onClick={() => dispatch({ type: 'DISMISS_CODEX_NOTIFICATION' })}>確認</button>
         </div>
       )}
     </div>

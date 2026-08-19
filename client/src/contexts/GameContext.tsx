@@ -207,6 +207,12 @@ export interface TalentAssignment {
   yearAppointed?: number;  // 任用年份（用於年齡死亡計算）
 }
 
+/** 風雲秘史錄進度屬於戰局見聞；角色內容仍維持於共用靜態資料。 */
+export interface CharacterCodexProgress {
+  unlockedAt: number;
+  stories: Record<string, { unlockedAt: number }>;
+}
+
 /** 客卿不改變既有朝堂結構，而是以獨立的額外朝臣席位承接人才。 */
 export const GUEST_OFFICER_ID = 'guest-officer';
 export const MAX_GUEST_OFFICER_SLOTS = 6;
@@ -437,6 +443,10 @@ export interface GameState {
   talentAssignments: Record<string, { type: 'policy' | 'diplomacy' | 'training'; policyKey?: string; diplomacyId?: string; armyId?: string }>;
   // 叛軍系統
   rebelFactions: Record<string, { id: string; name: string; color: string; cities: string[]; capital: string; food: number; troops: number; isAI: boolean; isPlayer: boolean; allies: string[]; atWarWith: string[]; difficulty: number; ruler: string; relations: Record<string, number> }>;  // 叛軍國家
+  /** 本局遇見與行動所解鎖的風雲秘史錄角色及人物篇。 */
+  characterCodex?: Record<string, CharacterCodexProgress>;
+  /** 圖鑑解鎖提示；與既有阻塞事件檢查點一起持久化。 */
+  pendingCodexNotification?: { entryId: string; storyId?: string; title: string; message: string };
 }
 
 /**
@@ -549,6 +559,7 @@ function createInitialState(): GameState {
     completedPolicies: {},
     talentAssignments: {},
     rebelFactions: {},
+    characterCodex: {},
     hegemonyState: { hegemonId: null },
   };
 }
@@ -821,6 +832,16 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
     type: 'info',
   });
 
+  // 首版風雲秘史錄：本局持有江逸時，即解鎖其基礎人物卡與史傳。
+  if (factionId === 'xiao' && state.courtTalents.xiao?.some((talent) => talent.talentId === 't-jiang-yi')) {
+    state.characterCodex!['t-jiang-yi'] = { unlockedAt: Date.now(), stories: {} };
+    state.pendingCodexNotification = {
+      entryId: 't-jiang-yi',
+      title: '風雲秘史錄・江逸',
+      message: '已收錄江逸的基本生平、卡牌與人物篇解鎖條件。',
+    };
+  }
+
   // 初始盤面即建立國力與霸主，但不以通知打斷開局流程。
   return recalculateHegemonyState(state, false);
 }
@@ -923,6 +944,7 @@ export type GameAction =
   | { type: 'DISMISS_DIPLOMACY_NOTIFICATION' }
   | { type: 'DISMISS_MINISTER_DEATH_NOTIFICATION' }
   | { type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' }
+  | { type: 'DISMISS_CODEX_NOTIFICATION' }
   | { type: 'USE_SIEGE_TACTIC'; battleId: string; tactic: string }
   | { type: 'USE_DEFENSE_TACTIC'; battleId: string; tactic: string }
   | { type: 'DEPLOY_ARMY'; armyId: string; cityId: string }
@@ -1166,6 +1188,8 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     passageEstablishedAt: savedState.passageEstablishedAt || {},
     pendingMinisterDeathNotification: savedState.pendingMinisterDeathNotification,
     pendingRoyalBirthNotification: savedState.pendingRoyalBirthNotification,
+    characterCodex: savedState.characterCodex || {},
+    pendingCodexNotification: savedState.pendingCodexNotification,
     pendingAllianceWarNotification: savedState.pendingAllianceWarNotification,
     allianceDefenseCommitments: savedState.allianceDefenseCommitments || {},
     hegemonyState: savedState.hegemonyState || { hegemonId: null, rankLeaderId: null, playerEligible: false, eligibilityNotified: false },
@@ -1559,9 +1583,18 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
         },
         talentAssignments: newTalentAssignments,
       };
-      return policyFactionId === state.playerFactionId
+      const tutorialAdvanced = policyFactionId === state.playerFactionId
         ? advanceTutorialProgress(nextState, 'policy', 2)
         : nextState;
+      const isJiangYiAsChancellor = action.ministerId === 't-jiang-yi'
+        && (state.courtTalents[policyFactionId] || []).some((assignment) => (
+          assignment.talentId === 't-jiang-yi'
+          && assignment.role === 'minister'
+          && assignment.officeId === 'chengxiang'
+        ));
+      return isJiangYiAsChancellor
+        ? unlockJiangYiCodexStory(tutorialAdvanced, 'jiang-yi-policy')
+        : tutorialAdvanced;
     }
     case 'SELECT_NODE': {
       const nextState = { ...state, selectedNodeId: action.nodeId, selectedFarmId: null, selectedPassId: null, selectedFactionCapital: null };
@@ -2138,6 +2171,9 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     }
     case 'DISMISS_ROYAL_BIRTH_NOTIFICATION': {
       return { ...state, pendingRoyalBirthNotification: undefined, phase: 'playing' };
+    }
+    case 'DISMISS_CODEX_NOTIFICATION': {
+      return { ...state, pendingCodexNotification: undefined, phase: 'playing' };
     }
     case 'USE_SIEGE_TACTIC': {
       const battle = state.battles[action.battleId];
@@ -5666,7 +5702,7 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     status: finalPath.length > 1 ? 'marching' : 'attacking',
   };
 
-  return {
+  return maybeUnlockJiangYiFirstWar({
     ...state,
     factions: {
       ...state.factions,
@@ -5685,6 +5721,39 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
       text: `${attackerFaction.name}的${army.name}${troops}人出兵攻打${state.factions[targetFactionId]?.name || targetFactionId}的${targetCity.name || resolvedTargetNodeId}（消耗糧草${attackFoodCost}）`,
       time: Date.now(),
       type: 'war',
+    }],
+  }, army, state.playerFactionId);
+}
+
+export function maybeUnlockJiangYiFirstWar(state: GameState, army: ArmyState, playerFactionId: string | null): GameState {
+  return army.generalTalentId === 't-jiang-yi' && army.factionId === playerFactionId
+    ? unlockJiangYiCodexStory(state, 'jiang-yi-first-war')
+    : state;
+}
+
+function unlockJiangYiCodexStory(state: GameState, storyId: 'jiang-yi-policy' | 'jiang-yi-first-war'): GameState {
+  const entryId = 't-jiang-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'jiang-yi-policy'
+    ? { title: '江逸・相國初政', message: '江逸以丞相之位主持首項政策，人物篇「相國初政」已解鎖。' }
+    : { title: '江逸・統軍初戰', message: '江逸首次統兵出戰，人物篇「統軍初戰」已解鎖。' };
+  return {
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    pendingCodexNotification: { entryId, storyId, title: story.title, message: story.message },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲秘史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
     }],
   };
 }

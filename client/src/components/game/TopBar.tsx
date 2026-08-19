@@ -11,6 +11,7 @@ import {
   parseLoadableGameSnapshot,
 } from '../../lib/saveLoadGuard';
 import { trpc } from '../../lib/trpc';
+import { CharacterCodexPanel } from './CharacterCodexPanel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -56,6 +57,7 @@ export function TopBar() {
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [infoExpanded, setInfoExpanded] = useState(true);
+  const [showCodex, setShowCodex] = useState(false);
 
   if (!playerFaction) return null;
 
@@ -315,6 +317,18 @@ export function TopBar() {
           進入都城
         </button>
         <button
+          onClick={() => setShowCodex(true)}
+          className="ancient-btn codex-entry-button"
+          style={{
+            padding: '6px 14px',
+            color: '#d9c179',
+            fontSize: 14,
+            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+          }}
+        >
+          風雲秘史錄
+        </button>
+        <button
           onClick={() => { setShowFileDialog(true); setFileDialogTab('save'); }}
           className="ancient-btn"
           style={{
@@ -339,6 +353,26 @@ export function TopBar() {
           返回
         </button>
       </div>
+
+      {showCodex && <CharacterCodexPanel state={state} onClose={() => setShowCodex(false)} />}
+
+      {state.pendingCodexNotification && (
+        <div className="character-codex-notification" role="alert">
+          <span className="character-codex-notification-seal">秘</span>
+          <div>
+            <p>風雲秘史錄解鎖</p>
+            <strong>{state.pendingCodexNotification.title}</strong>
+            <span>{state.pendingCodexNotification.message}</span>
+          </div>
+          <button onClick={() => setShowCodex(true)}>閱覽</button>
+          <button
+            aria-label="確認圖鑑解鎖"
+            onClick={() => dispatch({ type: 'DISMISS_CODEX_NOTIFICATION' })}
+          >
+            確認
+          </button>
+        </div>
+      )}
 
       {/* File Management dialog */}
       {showFileDialog && typeof document !== 'undefined' && createPortal(

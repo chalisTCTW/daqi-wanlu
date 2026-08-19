@@ -41,7 +41,7 @@
 | 字型 | 載入來源 | 實際用途 | 定位 |
 |---|---|---|---|
 | `EduLishu` | 使用者單獨提供的 `edu-lishu.ttf`，已上傳為 `edu-lishu_c73fd8be.ttf` | 首頁標題、古風標題、地圖與遊戲內主要古風文字的第一優先字型 | **原始恢復字型** |
-| `DaqiNotoSerif` | 既有儲存字型 `NotoSerifCJKtc-Regular_b83ec88d.otf` | EduLishu 的第一層缺字回退 | 非原始恢復素材；僅回退 |
+| `DaqiNotoSerif` | 已移除本機儲存 OTF 回退鏈 | 不再使用 | 舊 OTF 無法以正確字型 MIME 提供，避免瀏覽器載入失敗；改由標準 Noto／系統字型回退 |
 | `Noto Serif TC` | Google Fonts 與系統已安裝字型 | EduLishu／DaqiNotoSerif 之後的中文襯線缺字回退；部分歷史 inline 樣式 | 非原始輔助／回退字型 |
 | `Noto Sans TC` | Google Fonts | 手機資訊正文、表單、設定與大尺寸觸控按鈕，以提升小螢幕可讀性 | 非原始輔助 UI 字型 |
 | `Quicksand` | Google Fonts | 數值與設定欄的西文／數字可讀性輔助 | 非原始輔助 UI 字型 |
@@ -52,7 +52,7 @@
 
 ## 可重現可用性驗證
 
-逐檔資產清單位於 `docs/restored-assets.manifest.json`。發布後可執行下列命令，逐一以 HTTP `HEAD` 驗證 manifest 內的 20 項圖片、影片、音訊與字型皆為可取得的 2xx 回應：
+逐檔資產清單位於 `docs/restored-assets.manifest.json`。發布後可執行下列命令，逐一以 HTTP `HEAD` 驗證 manifest 內的 24 項圖片、影片、音訊與字型皆為可取得的 2xx 回應與預期 MIME：
 
 ```bash
 ASSET_BASE_URL=https://<正式網域> pnpm assets:verify

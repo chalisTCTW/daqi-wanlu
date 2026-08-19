@@ -46,3 +46,48 @@
 | 字型 | 使用者提供的 EduLishu | 1/1 為 HTTP 200 |
 
 `ASSET_BASE_URL=<網域> pnpm assets:verify` 現已可重跑檢查以上 **24 項**使用者提供的原始資產。Noto Serif 為非原始的缺字回退字型，另在瀏覽器字型載入驗收中追蹤，不作為 ZIP／使用者原始素材替代。
+
+## 逐檔程式引用清冊
+
+| 分類 | 原始資產 | 程式引用（頁面／元件） | 使用者來源 |
+| --- | --- | --- | --- |
+| 地圖 | `map-bg_222a82a5.webp` | `shared/gameData.ts` 的 `MAP_IMAGE`；地圖與政權選擇 | ZIP |
+| 地圖 | `land_mask_proper_9ec35430.png` | `GameMap.tsx`、`FactionSelect.tsx` 的陸地遮罩 | 使用者單獨提供 |
+| 城市圖示 | `icon_capital_30187e87.png` | `GameMap.tsx` 城池 HTML 圖像容器 | ZIP |
+| 城市圖示 | `icon_city_high_d205ffe3.png` | `GameMap.tsx` 城池 HTML 圖像容器 | ZIP |
+| 城市圖示 | `icon_city_low_dae327a8.png` | `GameMap.tsx` 城池 HTML 圖像容器 | ZIP |
+| 城市圖示 | `icon_pass_471bf4bb.png` | `GameMap.tsx` 關隘 HTML 圖像容器 | ZIP |
+| 城市圖示 | `icon_village_6f85d293.png` | `GameMap.tsx` 村落 HTML 圖像容器 | ZIP |
+| 人物誌 | `jiangyi-character-01_4295c9ce.jpg` | `lib/characterCodex.ts`、`CharacterCodexPanel.tsx` | 使用者單獨提供 |
+| 人物誌 | `wei-ying-character-02_1f3e9e42.jpg` | `lib/characterCodex.ts`、`CharacterCodexPanel.tsx` | 使用者單獨提供 |
+| 人物誌 | `li-zhongge-character-03_c5921636.jpg` | `lib/characterCodex.ts`、`CharacterCodexPanel.tsx` | 使用者單獨提供 |
+| 人物誌 | `bai-jingyi-character-04_f93a9925.jpg` | `lib/characterCodex.ts`、`CharacterCodexPanel.tsx` | 使用者單獨提供 |
+| 首頁／政權 | `ukiyoe-bg_0e0476b1.png` | `HomePage.tsx`、`FactionSelect.tsx` 背景後備圖 | ZIP |
+| 首頁／政權 | `daqigame-menu-background_6f690d21.mp4` | `HomePage.tsx`、`FactionSelect.tsx` 背景影片 | ZIP |
+| 教學 | `tutorial-character_b1383674.png` | `HomePage.tsx`、`GameMap.tsx` 教學導師 | ZIP |
+| 劇情 | `prologue-scene-1-burning-palace_6904b744.png` | `PrologueSequence.tsx` 場景 1 | ZIP |
+| 劇情 | `prologue-scene-2-factions-divided_938a9d86.png` | `PrologueSequence.tsx` 場景 2 | ZIP |
+| 劇情 | `prologue-scene-3-tianchi-ruins_1b8c7d3e.png` | `PrologueSequence.tsx` 場景 3 | ZIP |
+| 劇情 | `prologue-scene-4-spear-general_24504c3d.png` | `PrologueSequence.tsx` 場景 4 | ZIP |
+| 劇情 | `prologue-scene-5-wei-ying_c2031107.png` | `PrologueSequence.tsx` 場景 5 | ZIP |
+| 劇情 | `prologue-scene-6-jiang-yi_b201deec.png` | `PrologueSequence.tsx` 場景 6 | ZIP |
+| 劇情 | `prologue-scene-7-yin-zhen_9546a8a5.png` | `PrologueSequence.tsx` 場景 7 | ZIP |
+| 音訊 | `daqigame-bgm-xinyou-taixuan_81239f4e.mp3` | 全站常態背景音樂入口 | ZIP |
+| 音訊 | `prologue-story-music_00f145b1.wav` | `PrologueSequence.tsx` 劇情音樂 | ZIP |
+| 字型 | `edu-lishu_c73fd8be.ttf` | `index.css` 的 EduLishu | 使用者單獨提供 |
+
+資產驗證腳本現在會逐項輸出：原始請求 URL、HTTP 狀態、`Content-Type`、manifest 預期 MIME、最終重新導向 URL 與通過狀態。任何非 2xx、缺少 MIME 或 MIME 不符皆會使檢查失敗並列於異常輸出中。
+
+在正式網域 `https://dqm-game-cbkmy3rg.manus.space` 執行新版稽核後，24／24 項資產均為 HTTP 200，所有實際 `Content-Type` 與 manifest 期望 MIME 相符，且 `/manus-storage/` 均能成功重新導向至簽名儲存 CDN URL；本輪未發現非 2xx、MIME 不符或錯誤路徑。
+
+補充字型稽核時發現本機儲存的 `NotoSerifCJKtc-Regular` OTF 無論原路徑或重新上傳後均回應為非字型 MIME。為避免這個非使用者原始的回退檔阻礙載入，現已移除其 `@font-face` 宣告；使用者提供的 EduLishu 仍為第一優先，缺字則交由標準 Noto／裝置系統中文字型回退。
+
+最新全量驗證為 **40 個測試檔、319 項測試通過**；TypeScript 檢查與正式建置通過。Vitest 中兩筆 `HTMLMediaElement.play()` 的 jsdom 提示屬測試環境未實作音訊播放，並非瀏覽器端資產失效；資產 manifest 的 HTTP／MIME 稽核則已通過。
+
+## 修正後畫面驗證
+
+在 1280 × 720 的開發桌面戰略預覽中，地圖已同時顯示首都、一般城池、關隘與村落的原始圖示，不再出現使用者截圖中的破圖佔位。最新正式網域亦以 `ASSET_BASE_URL=https://dqm-game-cbkmy3rg.manus.space pnpm assets:verify` 驗證 24／24 項原始媒體為 HTTP 200。正式桌面與橫向手機的互動戰局畫面覆驗仍保留為發布後待辦。
+
+同批 1280 × 720 預覽亦確認：首頁背景圖已載入；政權選擇的底圖、陸地遮罩與政權標示已載入；戰略地圖的城池、關隘、村落與首都圖示皆無破圖；教學導師肖像正常可見；劇情序幕第一張原始場景正常可見。劇情音樂按鈕在靜態截圖中可見；音訊檔可達性由正式站 24 項 MIME 稽核覆蓋，實際聽覺播放仍須於具聲音輸出的使用者瀏覽器確認。
+
+在 896 × 414 橫向手機預覽中，上述五個入口亦未出現破圖：首頁背景、政權地圖、行動戰略地圖的城池／關隘／村落、教學導師以及劇情首幕均完整可見。行動戰略地圖的既有圖示已由破圖佔位恢復為原始首都、城池、關隘與村落素材。

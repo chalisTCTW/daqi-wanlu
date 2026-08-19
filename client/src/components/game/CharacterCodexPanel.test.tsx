@@ -82,7 +82,7 @@ describe('風雲史錄江逸面板', () => {
     expect(screen.queryByText('當帳號於任一戰局持有江逸後，即可永久收錄其基本生平、卡牌與人物篇條件。')).toBeNull();
 
     const cards = document.body.querySelectorAll('.character-codex-list-card');
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(4);
     expect(Array.from(cards).every((card) => card.tagName === 'BUTTON')).toBe(true);
     expect(container).toBeTruthy();
   });
@@ -154,6 +154,44 @@ describe('風雲史錄江逸面板', () => {
     fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：抗田' }));
     expect(screen.getByText(/樺山郡送來的卷宗/)).toBeTruthy();
     expect(screen.getByText(/大祁何以萬年/)).toBeTruthy();
+  });
+
+  it('可切換至白靜伊，顯示原始肖像、兩項安氏條件與正式人物篇', () => {
+    const state = initGameForFaction('an', 'tianming');
+    state.characterCodex = {
+      ...(state.characterCodex || {}),
+      't-bai-jing-yi': { unlockedAt: 100, stories: {} },
+    };
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '查看人物圖鑑：白靜伊，已收錄' }));
+    expect(screen.getByRole('heading', { name: '白靜伊' })).toBeTruthy();
+    expect(screen.getAllByAltText('白靜伊原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/bai-jingyi-character-04_f93a9925.jpg')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：丹陽府，寒雨' }));
+    expect(screen.getByText('解鎖條件：以安氏丹陽任命白靜伊，並完成一次對蕭氏大祁的出使示好。')).toBeTruthy();
+  });
+
+  it('白靜伊兩篇人物篇解鎖後可閱讀與重看使用者指定全文', () => {
+    const state = initGameForFaction('an', 'tianming');
+    state.characterCodex = {
+      't-bai-jing-yi': {
+        unlockedAt: 100,
+        stories: {
+          'bai-jingyi-cold-rain': { unlockedAt: 200 },
+          'bai-jingyi-tianwu': { unlockedAt: 300 },
+        },
+      },
+    };
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：丹陽府，寒雨' }));
+    expect(screen.getByText(/藥草香壓不住濃重的血腥味/)).toBeTruthy();
+    expect(screen.getByText(/若孤今日活下來/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回圖鑑' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：天武' }));
+    expect(screen.getByText(/煙硝瀰漫的天武城外/)).toBeTruthy();
+    expect(screen.getByText(/永遠踏不碎祁人/)).toBeTruthy();
   });
 
   it('將詳情覆蓋層掛到文件根節點，避免地圖縮放容器裁切', () => {

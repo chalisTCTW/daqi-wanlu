@@ -879,6 +879,7 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
     { talentId: 't-jiang-yi', name: '江逸' },
     { talentId: 't-wei-ying', name: '魏英' },
     { talentId: 't-li-zhong-ge', name: '李重葛' },
+    { talentId: 't-bai-jing-yi', name: '白靜伊' },
   ];
   for (const codexEntry of codexBaseEntries) {
     if (!state.courtTalents[factionId]?.some((talent) => talent.talentId === codexEntry.talentId)) continue;
@@ -1220,7 +1221,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
   }]));
   const characterCodex = { ...(savedState.characterCodex || {}) };
   const playerTalentIds = new Set((savedState.playerFactionId ? courtTalents[savedState.playerFactionId] : [])?.map((talent) => talent.talentId) || []);
-  for (const talentId of ['t-jiang-yi', 't-wei-ying', 't-li-zhong-ge']) {
+  for (const talentId of ['t-jiang-yi', 't-wei-ying', 't-li-zhong-ge', 't-bai-jing-yi']) {
     if (playerTalentIds.has(talentId) && !characterCodex[talentId]) characterCodex[talentId] = { unlockedAt: Date.now(), stories: {} };
   }
   return recalculateHegemonyState({
@@ -1539,7 +1540,11 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     }
     case 'TICK': {
       if (state.phase !== 'playing') return state;
-      return tickGame(state, action.deltaSeconds);
+      const ticked = tickGame(state, action.deltaSeconds);
+      const tianwuChangedFromXiaoToAn = state.cities['A-7']?.factionId === 'xiao' && ticked.cities['A-7']?.factionId === 'an';
+      return tianwuChangedFromXiaoToAn
+        ? maybeUnlockBaiJingyiTianwu(ticked, 'an', 'xiao', 'A-7')
+        : ticked;
     }
     case 'PAUSE': {
       return { ...state, phase: 'paused' };
@@ -2052,9 +2057,12 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       const tutorialAdvanced = action.role === 'minister'
         ? advanceTutorialProgress(nextState, 'minister', 2)
         : advanceTutorialProgress(nextState, 'army', 4);
-      return action.talentId === 't-li-zhong-ge' && action.role === 'minister' && action.officeId === 'sicheng'
+      const withLiZhonggeStories = action.talentId === 't-li-zhong-ge' && action.role === 'minister' && action.officeId === 'sicheng'
         ? maybeUnlockLiZhonggeLegalistStories(tutorialAdvanced, action.factionId)
         : tutorialAdvanced;
+      return action.talentId === 't-bai-jing-yi'
+        ? maybeUnlockBaiJingyiColdRain(withLiZhonggeStories, action.factionId)
+        : withLiZhonggeStories;
     }
     case 'UNASSIGN_TALENT': {
       return unassignTalent(state, action.factionId, action.talentId, action.role);
@@ -3338,6 +3346,7 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           time: Date.now(),
           type: 'diplo',
         }];
+        newState = recordBaiJingyiColdRainEnvoy(newState, diplomacy.fromFaction, diplomacy.toFaction);
       } else if (diplomacy.type === 'break') {
         // 斷交完成：解除同盟關係
         if (newState.factions[diplomacy.fromFaction] && newState.factions[diplomacy.toFaction]) {
@@ -4735,6 +4744,7 @@ function processBattleTick(
           time: Date.now(),
           type: 'war',
         }];
+        newState = maybeUnlockBaiJingyiTianwu(newState, newFactionId, battle.defenderFaction, battle.targetNodeId);
         if (newFactionId === newState.playerFactionId || oldFactionId === newState.playerFactionId) {
           newState.pendingSiegeResultNotification = {
             outcome: 'victory',
@@ -5941,6 +5951,78 @@ function unlockLiZhonggeCodexStory(state: GameState, storyId: 'li-zhongge-ruined
   const story = storyId === 'li-zhongge-ruined-temple'
     ? { title: '李重葛・破廟', message: '李重葛任司丞後見證首項法家政策完成，人物篇「破廟」已解鎖。' }
     : { title: '李重葛・抗田', message: '李重葛見證三項法家政策完成，人物篇「抗田」已解鎖。' };
+  return enqueueCodexNotification({
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
+    }],
+  }, { entryId, storyId, title: story.title, message: story.message });
+}
+
+function isPlayerAnWithBaiJingyiAppointed(state: GameState, factionId: string): boolean {
+  return factionId === 'an'
+    && factionId === state.playerFactionId
+    && (state.courtTalents[factionId] || []).some((assignment) => (
+      assignment.talentId === 't-bai-jing-yi' && assignment.role !== 'idle'
+    ));
+}
+
+function recordBaiJingyiColdRainEnvoy(state: GameState, fromFactionId: string, toFactionId: string): GameState {
+  if (toFactionId !== 'xiao' || !isPlayerAnWithBaiJingyiAppointed(state, fromFactionId)) return state;
+  const entryId = 't-bai-jing-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.conditions?.['bai-jingyi-xiao-envoy-completed']) return state;
+  return maybeUnlockBaiJingyiColdRain({
+    ...state,
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        conditions: { ...(progress.conditions || {}), 'bai-jingyi-xiao-envoy-completed': true },
+      },
+    },
+  }, fromFactionId);
+}
+
+function maybeUnlockBaiJingyiColdRain(state: GameState, factionId: string): GameState {
+  const progress = state.characterCodex?.['t-bai-jing-yi'];
+  return progress?.conditions?.['bai-jingyi-xiao-envoy-completed'] && isPlayerAnWithBaiJingyiAppointed(state, factionId)
+    ? unlockBaiJingyiCodexStory(state, 'bai-jingyi-cold-rain')
+    : state;
+}
+
+function maybeUnlockBaiJingyiTianwu(
+  state: GameState,
+  attackerFactionId: string,
+  defenderFactionId: string,
+  capturedCityId: string,
+): GameState {
+  return attackerFactionId === 'an'
+    && defenderFactionId === 'xiao'
+    && capturedCityId === 'A-7'
+    && isPlayerAnWithBaiJingyiAppointed(state, attackerFactionId)
+    ? unlockBaiJingyiCodexStory(state, 'bai-jingyi-tianwu')
+    : state;
+}
+
+function unlockBaiJingyiCodexStory(state: GameState, storyId: 'bai-jingyi-cold-rain' | 'bai-jingyi-tianwu'): GameState {
+  const entryId = 't-bai-jing-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'bai-jingyi-cold-rain'
+    ? { title: '白靜伊・丹陽府，寒雨', message: '白靜伊完成對蕭氏大祁的出使，人物篇「丹陽府，寒雨」已解鎖。' }
+    : { title: '白靜伊・天武', message: '白靜伊見證安氏攻佔天武城，人物篇「天武」已解鎖。' };
   return enqueueCodexNotification({
     ...state,
     phase: 'paused',

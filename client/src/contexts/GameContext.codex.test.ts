@@ -35,6 +35,21 @@ function createLiZhonggeState(): GameState {
   return state;
 }
 
+function createBaiJingyiState(): GameState {
+  const state = initGameForFaction('an', 'tianming');
+  state.gameYear = 1429;
+  state.factions.an.food = 999_999;
+  state.courtTalents.an = [
+    ...state.courtTalents.an.filter((assignment) => assignment.talentId !== 't-bai-jing-yi'),
+    { talentId: 't-bai-jing-yi', role: 'minister', officeId: 'test-minister-office', yearAppointed: 1429 },
+  ];
+  state.characterCodex = {
+    ...(state.characterCodex || {}),
+    't-bai-jing-yi': { unlockedAt: Date.now(), stories: {} },
+  };
+  return state;
+}
+
 function completePolicy(state: GameState, factionId: string, policyId: string, ministerId: string): GameState {
   const started = reducer(state, { type: 'START_POLICY', factionId, policyId, ministerId });
   const activePolicy = Object.values(started.activePolicies)[0]!;
@@ -224,6 +239,61 @@ describe('風雲史錄：江逸', () => {
     const next = reducer(reacquired, { type: 'ASSIGN_TALENT', factionId: 'xiao', talentId: 't-li-zhong-ge', role: 'minister', officeId: 'sicheng' });
 
     expect(next.characterCodex?.['t-li-zhong-ge']?.stories['li-zhongge-resist-fields']).toEqual({ unlockedAt: expect.any(Number) });
+  });
+
+  it('讀取持有白靜伊的歷史安氏戰局時，會補入第四位基礎人物卡', () => {
+    const state = initGameForFaction('an', 'tianming');
+    state.gameYear = 1429;
+    state.courtTalents.an = [...state.courtTalents.an, { talentId: 't-bai-jing-yi', role: 'idle', yearAppointed: 1429 }];
+
+    const loaded = reducer(state, { type: 'LOAD_GAME', savedState: JSON.parse(JSON.stringify(state)) });
+
+    expect(loaded.characterCodex?.['t-bai-jing-yi']).toEqual({ unlockedAt: expect.any(Number), stories: {} });
+  });
+
+  it('安氏任命白靜伊並完成一次對蕭氏大祁出使後解鎖丹陽府，寒雨', () => {
+    const state = createBaiJingyiState();
+    const started = reducer(state, { type: 'BEFRIEND', fromFaction: 'an', toFaction: 'xiao', ministerId: 't-bai-jing-yi' });
+    const diplomacy = Object.values(started.diplomacyActions).find((action) => action.type === 'befriend')!;
+    const completed = reducer({ ...started, phase: 'playing' }, { type: 'TICK', deltaSeconds: diplomacy.duration });
+
+    expect(completed.characterCodex?.['t-bai-jing-yi']?.conditions?.['bai-jingyi-xiao-envoy-completed']).toBe(true);
+    expect(completed.characterCodex?.['t-bai-jing-yi']?.stories['bai-jingyi-cold-rain']).toEqual({ unlockedAt: expect.any(Number) });
+    expect([completed.pendingCodexNotification, ...(completed.pendingCodexNotifications || [])]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ storyId: 'bai-jingyi-cold-rain', title: '白靜伊・丹陽府，寒雨' }),
+    ]));
+  });
+
+  it('只有安氏玩家任命白靜伊後攻佔蕭氏天武城才解鎖天武，且讀檔與帳號收藏不會回退', () => {
+    const state = createBaiJingyiState();
+    const army = Object.values(state.armies).find((candidate) => candidate.factionId === 'an')!;
+    state.armies[army.id] = { ...army, troops: 1_000, power: 100, stationedAt: 'A-7' };
+    state.cities['A-7'] = { ...state.cities['A-7'], factionId: 'xiao', garrisonTroops: 0, durability: 0, isCapital: false };
+    state.factions.an = { ...state.factions.an, cities: state.factions.an.cities.filter((cityId) => cityId !== 'A-7'), atWarWith: ['xiao'] };
+    state.factions.xiao = { ...state.factions.xiao, cities: [...state.factions.xiao.cities.filter((cityId) => cityId !== 'A-7'), 'A-7'], atWarWith: ['an'] };
+    state.battles = {
+      'bai-tianwu-battle': {
+        id: 'bai-tianwu-battle', attackerFaction: 'an', defenderFaction: 'xiao', targetNodeId: 'A-7', armyId: army.id,
+        troops: 1_000, progress: 0, path: ['A-8', 'A-7'], currentStep: 1, tactics: [], defenseTactics: [], status: 'attacking',
+      },
+    };
+    expect(state.playerFactionId).toBe('an');
+    expect(state.courtTalents.an.some((assignment) => assignment.talentId === 't-bai-jing-yi' && assignment.role === 'minister')).toBe(true);
+    expect(state.characterCodex?.['t-bai-jing-yi']?.unlockedAt).toEqual(expect.any(Number));
+
+    const captured = reducer({ ...state, phase: 'playing' }, { type: 'TICK', deltaSeconds: 1 });
+
+    expect(captured.cities['A-7']?.factionId).toBe('an');
+    expect(captured.playerFactionId).toBe('an');
+    expect(captured.courtTalents.an.some((assignment) => assignment.talentId === 't-bai-jing-yi' && assignment.role === 'minister')).toBe(true);
+    expect(captured.characterCodex?.['t-bai-jing-yi']?.unlockedAt).toEqual(expect.any(Number));
+    expect(captured.characterCodex?.['t-bai-jing-yi']?.stories['bai-jingyi-tianwu']).toEqual({ unlockedAt: expect.any(Number) });
+    const loaded = reducer(captured, { type: 'LOAD_GAME', savedState: JSON.parse(JSON.stringify(captured)) });
+    expect(loaded.characterCodex?.['t-bai-jing-yi']?.stories['bai-jingyi-tianwu']).toEqual({ unlockedAt: expect.any(Number) });
+    const merged = mergeCharacterCodexProgress({
+      't-bai-jing-yi': { unlockedAt: 100, stories: { 'bai-jingyi-tianwu': { unlockedAt: 200 } } },
+    }, { 't-bai-jing-yi': { unlockedAt: 300, stories: {} } });
+    expect(merged['t-bai-jing-yi']?.stories['bai-jingyi-tianwu']).toEqual({ unlockedAt: 200 });
   });
 
   it('帳號級收藏以聯集合併保留最早解鎖時間、既有故事與條件，不會被較舊戰局覆寫', () => {

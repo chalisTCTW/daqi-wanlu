@@ -1,6 +1,6 @@
 import { generateTalentAbilities, type TalentAbilities } from '../../../shared/gameData';
 
-export type CodexStoryId = 'jiang-yi-policy' | 'jiang-yi-first-war' | 'wei-ying-court-record' | 'wei-ying-wind-sickness' | 'li-zhongge-ruined-temple' | 'li-zhongge-resist-fields';
+export type CodexStoryId = 'jiang-yi-policy' | 'jiang-yi-first-war' | 'wei-ying-court-record' | 'wei-ying-wind-sickness' | 'li-zhongge-ruined-temple' | 'li-zhongge-resist-fields' | 'bai-jingyi-cold-rain' | 'bai-jingyi-tianwu';
 
 export interface CodexStoryDefinition {
   id: CodexStoryId;
@@ -166,7 +166,58 @@ export const LI_ZHONGGE_CODEX: CharacterCodexEntry = {
   ],
 };
 
-export const CHARACTER_CODEX_ENTRIES: CharacterCodexEntry[] = [JIANG_YI_CODEX, WEI_YING_CODEX, LI_ZHONGGE_CODEX];
+export const BAI_JINGYI_CODEX: CharacterCodexEntry = {
+  id: 't-bai-jing-yi',
+  talentId: 't-bai-jing-yi',
+  name: '白靜伊',
+  factionId: 'an',
+  factionName: '安氏丹陽',
+  portraitUrl: '/manus-storage/bai-jingyi-character-04_f93a9925.jpg',
+  birthYear: 1415,
+  attributes: ['神', '法', '兵'],
+  strategy: 5,
+  biography: '白靜伊，丹陽女官，出身將門白氏之後，自幼隨父親白榮典爭戰；其聰穎且果斷，主導了騎兵與步卒的混和作戰，在接替父親將位後多次率軍擊潰大祁與殷氏，獲封昭夜君；然歷史詭譎，在面臨猜忌與大祁發起的統一戰爭後，白靜伊遭受猜疑，選擇歸降於大祁。',
+  abilities: generateTalentAbilities(['神', '法', '兵'], 5),
+  stories: [
+    {
+      id: 'bai-jingyi-cold-rain',
+      label: '丹陽府，寒雨',
+      condition: '以安氏丹陽任命白靜伊，並完成一次對蕭氏大祁的出使示好。',
+      statusText: '待解鎖',
+      content: `藥草香壓不住濃重的血腥味。
+巷口救回來的那個少年，衣角繡著極隱晦的暗金龍紋。送他進來的人傷重不治，臨死前只死死抓著我的袖口，含糊喊著「殿下」。
+我替他拔箭時，他疼得全身發抖，卻一聲不吭，只是那雙清亮的眼睛直勾勾盯著我。那是儲君蕭恩開——年少初始丹陽，便遭世族暗殺。
+
+「為何救我？」他聲音啞得厲害。
+
+我將熬好的麻沸散遞過去，淡然道：「我是醫者，只看生死，不看身分。今日若死在這裡的是刺客，我也一樣救。」
+他接過藥碗，眼裡的防備漸漸褪去，反而露出一絲微弱的笑意：「若孤今日活下來，來日定讓這丹陽乃至大祁，再無無辜罹難之人。」
+
+雨水順著凝香閣的瓦簷滴落。而我，終究走上了與這座城、與這個帝國截然相反的路。`,
+    },
+    {
+      id: 'bai-jingyi-tianwu',
+      label: '天武',
+      condition: '以安氏丹陽任命白靜伊，攻打蕭氏大祁並實際佔領天武城。',
+      statusText: '待解鎖',
+      content: `煙硝瀰漫的天武城外，安氏的大旗在狂風中獵獵作響。
+白靜伊一身暗銀鐵甲，勒緊馬韁，凝視著前方早已破爛不堪的祁軍城樓。安氏軍隊的火炮已轟炸了三天三夜，天武城的糧道早被切斷，城內彈盡糧絕，幾乎是一座死城。
+
+「將軍，城門已破，祁軍殘部退守主幹道。」副將策馬上前，臉上帶著勝利的狂喜，「只要一輪衝鋒，天武城便是我們的了！」
+
+白靜伊沒有說話。她按著劍柄踏入城門，看到的卻不是預想中放棄抵抗的潰兵。
+街道兩旁，盡是衣衫破爛的祁國百姓與殘存士兵。沒有人求饒，甚至連受傷的婦孺都手握木棍與鐵鍁，用極其冷冽、冰冷的眼神死死盯著踏入城內的安氏鐵騎。老兵用斷刀支撐著身體站起來，擋在糧倉前，嘴角流血卻露出一絲嘲諷的笑。
+
+「白將軍……他們為什麼不投降？」副將被那種鋪天蓋地的敵意逼得心驚，忍不住低聲問。
+
+白靜伊駐馬立於廢墟中央，胸口彷彿被重錘擊中。她想起了當年在丹陽救下的蕭恩開，想起了祁人骨子裡那種由「六司」與「變法」鑄就的韌性——這個政權或許會遭遇潰敗，但它的百姓早已不再是任人宰割的羔羊。
+
+「因為他們根本沒打算活著回去。」白靜伊閉上眼，緩緩抽出了腰間的長刀，聲音低沉得可怕，「安氏能攻下天武的土石……卻永遠踏不碎祁人。」`,
+    },
+  ],
+};
+
+export const CHARACTER_CODEX_ENTRIES: CharacterCodexEntry[] = [JIANG_YI_CODEX, WEI_YING_CODEX, LI_ZHONGGE_CODEX, BAI_JINGYI_CODEX];
 
 export function getCodexEntry(entryId: string): CharacterCodexEntry | undefined {
   return CHARACTER_CODEX_ENTRIES.find((entry) => entry.id === entryId);

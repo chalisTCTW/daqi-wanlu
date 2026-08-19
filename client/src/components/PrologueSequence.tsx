@@ -126,7 +126,9 @@ function isActive(elapsed: number, start: number, end: number) {
 export default function PrologueSequence({ onComplete }: PrologueSequenceProps) {
   const [elapsed, setElapsed] = useState(0);
   const [requiresMusicGesture, setRequiresMusicGesture] = useState(false);
-  const startedAt = useRef(Date.now());
+  const [timelineStarted, setTimelineStarted] = useState(false);
+  const [openingSceneStatus, setOpeningSceneStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const startedAt = useRef(0);
   const completed = useRef(false);
   const musicRef = useRef<HTMLAudioElement | null>(null);
 
@@ -135,6 +137,12 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
     completed.current = true;
     onComplete();
   }, [onComplete]);
+
+  const startTimeline = useCallback(() => {
+    if (startedAt.current) return;
+    startedAt.current = Date.now();
+    setTimelineStarted(true);
+  }, []);
 
   const seek = useCallback((nextElapsed: number) => {
     startedAt.current = Date.now() - nextElapsed;
@@ -182,13 +190,19 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
   }, [playStoryMusic]);
 
   useEffect(() => {
+    const fallbackStart = window.setTimeout(startTimeline, 4_000);
+    return () => window.clearTimeout(fallbackStart);
+  }, [startTimeline]);
+
+  useEffect(() => {
+    if (!timelineStarted) return;
     const timer = window.setInterval(() => {
       const nextElapsed = Math.min(Date.now() - startedAt.current, TOTAL_DURATION);
       setElapsed(nextElapsed);
       if (nextElapsed >= TOTAL_DURATION) finish();
     }, 100);
     return () => window.clearInterval(timer);
-  }, [finish]);
+  }, [finish, timelineStarted]);
 
   const handleNext = () => {
     const nextPoint = NEXT_CUE_POINTS.find((point) => point > elapsed + 100);
@@ -214,8 +228,31 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
             className={`prologue-scene ${active ? 'is-active' : ''}`}
             aria-hidden={!active}
             aria-label={scene.label}
-            style={{ backgroundImage: `linear-gradient(180deg, rgba(3, 4, 11, 0.08), rgba(2, 2, 7, 0.36)), url(${scene.image})` }}
+            data-scene-load-status={scene.id === 'burning-palace' ? openingSceneStatus : undefined}
           >
+            {scene.image && (
+              <img
+                className="prologue-scene-media"
+                src={scene.image}
+                alt=""
+                aria-hidden="true"
+                loading="eager"
+                decoding="async"
+                fetchPriority={scene.id === 'burning-palace' ? 'high' : 'auto'}
+                onLoad={() => {
+                  if (scene.id === 'burning-palace') {
+                    setOpeningSceneStatus('ready');
+                    startTimeline();
+                  }
+                }}
+                onError={() => {
+                  if (scene.id === 'burning-palace') {
+                    setOpeningSceneStatus('failed');
+                    startTimeline();
+                  }
+                }}
+              />
+            )}
             {scene.motion === 'embers' && <div className="prologue-embers" aria-hidden="true" />}
             {scene.motion === 'banners' && <div className="prologue-banner-wind" aria-hidden="true" />}
             {scene.motion === 'dragon' && <div className="prologue-dragon-smoke" aria-hidden="true" />}
@@ -266,6 +303,11 @@ export default function PrologueSequence({ onComplete }: PrologueSequenceProps) 
       )}
 
       <div className="prologue-controls">
+        {!timelineStarted && (
+          <span className="prologue-loading-state" role="status">
+            {openingSceneStatus === 'failed' ? '序章場景載入失敗，仍可略過' : '正在載入序章…'}
+          </span>
+        )}
         <div className="prologue-progress" aria-label={`劇情進度：第 ${seconds} 秒，共 51 秒`}>
           <span style={{ transform: `scaleX(${elapsed / TOTAL_DURATION})` }} />
         </div>

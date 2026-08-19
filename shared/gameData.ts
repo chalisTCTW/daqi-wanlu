@@ -109,6 +109,16 @@ export interface TalentDef {
   abilities?: TalentAbilities; // 六維能力；缺少時由 generateTalentAbilities 安全補齊
 }
 
+/**
+ * 人才資料中的 age 代表其出場／解鎖年份的年齡；只有標記 unlockYear 的固定人物
+ * 會隨戰局年份成長。學府與宗府動態人才已在 reducer 中直接維護年齡，故保持原值。
+ */
+export function getTalentDisplayAge(talent: Pick<TalentDef, 'age' | 'unlockYear'> | undefined, gameYear: number): number | undefined {
+  if (!talent?.age) return undefined;
+  if (!talent.unlockYear) return talent.age;
+  return Math.max(talent.age, talent.age + Math.max(0, gameYear - talent.unlockYear));
+}
+
 // 軍隊編制定義
 export interface ArmyDef {
   id: string;

@@ -10,12 +10,12 @@ describe('GameMap 行動戰略事件層', () => {
     [
       'pendingSiegeNotification', 'pendingAmbushNotification', 'pendingEncounterResultNotification', 'pendingSiegeResultNotification', 'pendingArmyArrivalNotification', 'pendingDefenseNotification',
       'pendingDiplomacyNotification', 'pendingAllianceWarNotification', 'pendingHegemonyProclamationNotification', 'pendingHegemonChangeNotification', 'pendingHegemonTakeoverNotification', 'pendingVassalBreakawayNotification', 'pendingMediationNotification', 'pendingVassalCallToArmsNotification',
-      'pendingMinisterDeathNotification', 'pendingRoyalBirthNotification',
+      'pendingMinisterDeathNotification', 'pendingRoyalBirthNotification', 'pendingRestorationRebellionNotification', 'pendingVictoryNotification',
     ].forEach((notification) => expect(gameMapSource).toContain(notification));
     const reportCardMounts = gameMapSource.match(/mobile-battle-report-card/g) || [];
-    expect(reportCardMounts).toHaveLength(16);
+    expect(reportCardMounts).toHaveLength(18);
     const reportDetailMounts = gameMapSource.match(/<MobileEventActions details=/g) || [];
-    expect(reportDetailMounts).toHaveLength(16);
+    expect(reportDetailMounts).toHaveLength(18);
     expect(styleSource).toContain('.mobile-event-layer');
     expect(styleSource).toContain('.mobile-battle-report-card');
     expect(styleSource).toContain('.mobile-event-layer > div');

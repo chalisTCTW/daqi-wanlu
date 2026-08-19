@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
+import { trpc } from '../lib/trpc';
 
 export const PEACE_TRUCE_MONTHS = 12;
 export const PEACE_TRUCE_DURATION_MS = PEACE_TRUCE_MONTHS * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
@@ -171,6 +172,8 @@ export interface FactionState {
   rulerAge: number;              // 當前君主年齡
   rulerGender: 'male' | 'female'; // 君主性別
   rulerDeathYear?: number;        // 固定逝世年份
+  /** 無固定史實逝世年份的君主，首次入局時固定抽取 65–70 歲壽命。 */
+  rulerDeathAge?: number;
   royalFamily: RoyalFamilyState;  // 宗府狀態
   // 戰爭評分追蹤
   warStats?: Record<string, WarStats>;  // key: 敵對factionId, 每次宣戰重置
@@ -207,6 +210,51 @@ export interface TalentAssignment {
   yearAppointed?: number;  // 任用年份（用於年齡死亡計算）
 }
 
+/** 風雲史錄進度屬於戰局見聞；角色內容仍維持於共用靜態資料。 */
+export interface CharacterCodexProgress {
+  unlockedAt: number;
+  stories: Record<string, { unlockedAt: number }>;
+  /** 人物篇需跨多個完成事件判定時，保存不影響既有規則的圖鑑見聞進度。 */
+  conditions?: Record<string, boolean>;
+}
+
+export type AccountCodexProgress = Record<string, CharacterCodexProgress>;
+
+/** 以聯集方式合併帳號與戰局圖鑑，永久保留任一方已解鎖的角色、故事與完成條件。 */
+export function mergeCharacterCodexProgress(base: AccountCodexProgress = {}, incoming: AccountCodexProgress = {}): AccountCodexProgress {
+  const merged: AccountCodexProgress = { ...base };
+  for (const [entryId, incomingProgress] of Object.entries(incoming)) {
+    const current = merged[entryId];
+    if (!current) {
+      merged[entryId] = {
+        unlockedAt: incomingProgress.unlockedAt,
+        stories: { ...incomingProgress.stories },
+        ...(incomingProgress.conditions ? { conditions: { ...incomingProgress.conditions } } : {}),
+      };
+      continue;
+    }
+    const stories = { ...current.stories };
+    for (const [storyId, incomingStory] of Object.entries(incomingProgress.stories || {})) {
+      const currentStory = stories[storyId];
+      stories[storyId] = currentStory
+        ? { unlockedAt: Math.min(currentStory.unlockedAt, incomingStory.unlockedAt) }
+        : { ...incomingStory };
+    }
+    const conditions = { ...(current.conditions || {}) };
+    for (const [conditionId, completed] of Object.entries(incomingProgress.conditions || {})) {
+      if (completed) conditions[conditionId] = true;
+    }
+    merged[entryId] = {
+      unlockedAt: Math.min(current.unlockedAt, incomingProgress.unlockedAt),
+      stories,
+      ...(Object.keys(conditions).length ? { conditions } : {}),
+    };
+  }
+  return merged;
+}
+
+type CodexNotification = { entryId: string; storyId?: string; title: string; message: string };
+
 /** 客卿不改變既有朝堂結構，而是以獨立的額外朝臣席位承接人才。 */
 export const GUEST_OFFICER_ID = 'guest-officer';
 export const MAX_GUEST_OFFICER_SLOTS = 6;
@@ -235,6 +283,8 @@ export interface RecruitedTalent {
   strategy: number;
   biography?: string;
   abilities: TalentAbilities;
+  /** 宗府成年子嗣可任用但不佔一般人才容量，亦不可被禮賢館驅逐。 */
+  source?: 'royal';
 }
 
 // 軍隊編制狀態
@@ -275,6 +325,14 @@ export interface DiplomacyAction {
   envoyName?: string; // 派出的使臣姓名；使舊存檔與隨機 AI 人才皆可穩定顯示
   totalMonths?: number;  // 需要的遊戲月數
   elapsedMonths?: number;  // 已經過的月數
+}
+
+/** 政權失去所有城池後保留的短期復國資料；超過六個月即由月度結算淘汰。 */
+export interface DefeatedFactionRecord {
+  factionId: string;
+  originalCapitalId: string;
+  defeatedAtMonthIndex: number;
+  defeatedByFactionId: string;
 }
 
 export interface BattleState {
@@ -363,6 +421,8 @@ export interface GameState {
   passes: Record<string, PassState>;
   roads: Record<string, RoadState>;
   diplomacyActions: Record<string, DiplomacyAction>;
+  /** 尚處於六個月復國暴動窗口的已滅政權。 */
+  defeatedFactions?: Record<string, DefeatedFactionRecord>;
   battles: Record<string, BattleState>;
   gameYear: number;
   gameMonth: number;
@@ -411,6 +471,10 @@ export interface GameState {
   pendingMinisterDeathNotification?: { talentName: string; officeName: string; factionId: string };
   /** 玩家宗府誕下子嗣時的確認通知；顯示期間遊戲暫停。 */
   pendingRoyalBirthNotification?: { factionId: string; childId: string; childName: string; gender: 'male' | 'female' };
+  /** 已滅政權於原都城與相鄰城市爆發復國暴動時的暫停式戰報。 */
+  pendingRestorationRebellionNotification?: { factionId: string; factionName: string; capitalName: string; adjacentCityName: string };
+  /** 玩家達成霸道或皇道時的終局結算戰報。 */
+  pendingVictoryNotification?: { path: 'ba' | 'huang'; title: string; message: string };
   pendingAllianceWarNotification?: { allyFactionId: string; enemyFactionId: string };
   /** 當月國力評比與正式霸主；玩家必須主動詔告天下或僭越才會由排名第一轉為正式霸主。 */
   hegemonyState?: { hegemonId: string | null; rankLeaderId?: string | null; playerEligible?: boolean; eligibilityNotified?: boolean };
@@ -437,6 +501,12 @@ export interface GameState {
   talentAssignments: Record<string, { type: 'policy' | 'diplomacy' | 'training'; policyKey?: string; diplomacyId?: string; armyId?: string }>;
   // 叛軍系統
   rebelFactions: Record<string, { id: string; name: string; color: string; cities: string[]; capital: string; food: number; troops: number; isAI: boolean; isPlayer: boolean; allies: string[]; atWarWith: string[]; difficulty: number; ruler: string; relations: Record<string, number> }>;  // 叛軍國家
+  /** 本局遇見與行動所解鎖的風雲史錄角色及人物篇。 */
+  characterCodex?: Record<string, CharacterCodexProgress>;
+  /** 圖鑑解鎖提示；與既有阻塞事件檢查點一起持久化。 */
+  pendingCodexNotification?: CodexNotification;
+  /** 多位人物同時收錄或連續解鎖時，依序呈現後續圖鑑提示。 */
+  pendingCodexNotifications?: CodexNotification[];
 }
 
 /**
@@ -445,9 +515,11 @@ export interface GameState {
  */
 export function getFactionTalentCount(state: Pick<GameState, 'courtTalents' | 'recruitedTalents'>, factionId: string): number {
   const talentIds = new Set<string>();
-  for (const assignment of state.courtTalents?.[factionId] || []) talentIds.add(assignment.talentId);
+  for (const assignment of state.courtTalents?.[factionId] || []) {
+    if (state.recruitedTalents?.[assignment.talentId]?.source !== 'royal') talentIds.add(assignment.talentId);
+  }
   for (const talent of Object.values(state.recruitedTalents || {})) {
-    if (talent.faction === factionId) talentIds.add(talent.id);
+    if (talent.faction === factionId && talent.source !== 'royal') talentIds.add(talent.id);
   }
   return talentIds.size;
 }
@@ -513,6 +585,7 @@ function createInitialState(): GameState {
     passes: {},
     roads: {},
     diplomacyActions: {},
+    defeatedFactions: {},
     battles: {},
     gameYear: GAME_CONSTANTS.START_YEAR,
     gameMonth: 1,
@@ -549,6 +622,7 @@ function createInitialState(): GameState {
     completedPolicies: {},
     talentAssignments: {},
     rebelFactions: {},
+    characterCodex: {},
     hegemonyState: { hegemonId: null },
   };
 }
@@ -617,6 +691,7 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
       rulerAge: config.rulerAge,
       rulerGender: config.rulerGender,
       rulerDeathYear: config.rulerDeathYear,
+      rulerDeathAge: config.rulerDeathYear ? undefined : 65 + Math.floor(Math.random() * 6),
       royalFamily,
       nationalPower: 0,
       vassals: [],
@@ -821,6 +896,25 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
     type: 'info',
   });
 
+  // 風雲史錄：玩家本局持有固定人物時，即解鎖其基礎人物卡與史傳。
+  const codexBaseEntries: Array<{ talentId: string; name: string }> = [
+    { talentId: 't-jiang-yi', name: '江逸' },
+    { talentId: 't-wei-ying', name: '魏英' },
+    { talentId: 't-li-zhong-ge', name: '李重葛' },
+    { talentId: 't-bai-jing-yi', name: '白靜伊' },
+  ];
+  for (const codexEntry of codexBaseEntries) {
+    if (!state.courtTalents[factionId]?.some((talent) => talent.talentId === codexEntry.talentId)) continue;
+    state.characterCodex![codexEntry.talentId] = { unlockedAt: Date.now(), stories: {} };
+    const notification: CodexNotification = {
+      entryId: codexEntry.talentId,
+      title: `風雲史錄・${codexEntry.name}`,
+      message: `已收錄${codexEntry.name}的基本生平、卡牌與人物篇解鎖條件。`,
+    };
+    if (!state.pendingCodexNotification) state.pendingCodexNotification = notification;
+    else state.pendingCodexNotifications = [...(state.pendingCodexNotifications || []), notification];
+  }
+
   // 初始盤面即建立國力與霸主，但不以通知打斷開局流程。
   return recalculateHegemonyState(state, false);
 }
@@ -923,6 +1017,9 @@ export type GameAction =
   | { type: 'DISMISS_DIPLOMACY_NOTIFICATION' }
   | { type: 'DISMISS_MINISTER_DEATH_NOTIFICATION' }
   | { type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' }
+  | { type: 'DISMISS_RESTORATION_REBELLION_NOTIFICATION' }
+  | { type: 'DISMISS_VICTORY_NOTIFICATION' }
+  | { type: 'DISMISS_CODEX_NOTIFICATION' }
   | { type: 'USE_SIEGE_TACTIC'; battleId: string; tactic: string }
   | { type: 'USE_DEFENSE_TACTIC'; battleId: string; tactic: string }
   | { type: 'DEPLOY_ARMY'; armyId: string; cityId: string }
@@ -932,6 +1029,7 @@ export type GameAction =
   | { type: 'WITHDRAW_PASSAGE'; targetFactionId: string; ministerId?: string; factionId?: string }
   // 存檔/讀檔
   | { type: 'SET_PLAYER'; nickname: string }
+  | { type: 'MERGE_ACCOUNT_CODEX'; progress: AccountCodexProgress }
   | { type: 'SET_ERA'; era: string }
   | { type: 'LOAD_GAME'; savedState: GameState }
   | { type: 'RETURN_TO_MENU' }
@@ -1145,6 +1243,11 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     appliedSiegeTactics: Array.from(new Set(battle.appliedSiegeTactics || [])),
     defenseTactics: (battle.defenseTactics || []).map((tactic) => ({ '衝城': '壘石', '勸降': '募兵', '火攻': '離間' }[tactic] || tactic)),
   }]));
+  const characterCodex = { ...(savedState.characterCodex || {}) };
+  const playerTalentIds = new Set((savedState.playerFactionId ? courtTalents[savedState.playerFactionId] : [])?.map((talent) => talent.talentId) || []);
+  for (const talentId of ['t-jiang-yi', 't-wei-ying', 't-li-zhong-ge', 't-bai-jing-yi']) {
+    if (playerTalentIds.has(talentId) && !characterCodex[talentId]) characterCodex[talentId] = { unlockedAt: Date.now(), stories: {} };
+  }
   return recalculateHegemonyState({
     ...savedState,
     era: eraConfig.id,
@@ -1159,6 +1262,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     factions,
     armies,
     battles,
+    defeatedFactions: savedState.defeatedFactions || {},
     courtTalents,
     recruitedTalents,
     talentAssignments: savedState.talentAssignments || {},
@@ -1166,6 +1270,11 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     passageEstablishedAt: savedState.passageEstablishedAt || {},
     pendingMinisterDeathNotification: savedState.pendingMinisterDeathNotification,
     pendingRoyalBirthNotification: savedState.pendingRoyalBirthNotification,
+    pendingRestorationRebellionNotification: savedState.pendingRestorationRebellionNotification,
+    pendingVictoryNotification: savedState.pendingVictoryNotification,
+    characterCodex,
+    pendingCodexNotification: savedState.pendingCodexNotification,
+    pendingCodexNotifications: savedState.pendingCodexNotifications || [],
     pendingAllianceWarNotification: savedState.pendingAllianceWarNotification,
     allianceDefenseCommitments: savedState.allianceDefenseCommitments || {},
     hegemonyState: savedState.hegemonyState || { hegemonId: null, rankLeaderId: null, playerEligible: false, eligibilityNotified: false },
@@ -1193,8 +1302,193 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
  * 再以有效城池數量 35%、總人口 25%、剩餘糧食 20%、中央軍兵馬 10%、政策完整度 10% 合成 0–100 分數。
  * AI 國力第一即自動成立霸主；玩家國力第一僅取得稱霸資格，必須主動詔告天下或於稷府僭越。
  */
+function removeDefeatedFactionReferences(state: GameState, defeatedFactionId: string, originalCapitalId: string, defeatedByFactionId: string): GameState {
+  const cities = state.cities;
+  const cleanRelationMap = (relations: Record<string, number>) => Object.fromEntries(
+    Object.entries(relations || {}).filter(([factionId]) => factionId !== defeatedFactionId),
+  );
+  const factions = Object.fromEntries(Object.entries(state.factions).map(([factionId, faction]) => {
+    if (factionId === defeatedFactionId) {
+      return [factionId, {
+        ...faction,
+        cities: [], capital: '', food: 0, troops: 0, allies: [], atWarWith: [], relations: {},
+        vassalOf: undefined, vassals: [], nationalPower: 0, warStats: {}, warHistory: {}, peaceCooldownUntil: {},
+      }];
+    }
+    return [factionId, {
+      ...faction,
+      allies: faction.allies.filter((id) => id !== defeatedFactionId),
+      atWarWith: faction.atWarWith.filter((id) => id !== defeatedFactionId),
+      relations: cleanRelationMap(faction.relations),
+      vassalOf: faction.vassalOf === defeatedFactionId ? undefined : faction.vassalOf,
+      vassals: (faction.vassals || []).filter((id) => id !== defeatedFactionId),
+      warStats: Object.fromEntries(Object.entries(faction.warStats || {}).filter(([id]) => id !== defeatedFactionId)),
+      warHistory: Object.fromEntries(Object.entries(faction.warHistory || {}).filter(([id]) => id !== defeatedFactionId)),
+      peaceCooldownUntil: Object.fromEntries(Object.entries(faction.peaceCooldownUntil || {}).filter(([id]) => id !== defeatedFactionId)),
+    }];
+  })) as Record<string, FactionState>;
+  const nextOwner = (nodeId: string) => cities[nodeId]?.factionId || defeatedByFactionId;
+  const monthIndex = state.gameYear * 12 + state.gameMonth;
+  const defeatedFactions = {
+    ...(state.defeatedFactions || {}),
+    [defeatedFactionId]: { factionId: defeatedFactionId, originalCapitalId, defeatedAtMonthIndex: monthIndex, defeatedByFactionId },
+  };
+  return {
+    ...state,
+    factions,
+    defeatedFactions,
+    diplomacyActions: Object.fromEntries(Object.entries(state.diplomacyActions).filter(([, action]) => action.fromFaction !== defeatedFactionId && action.toFaction !== defeatedFactionId)),
+    battles: Object.fromEntries(Object.entries(state.battles).filter(([, battle]) => battle.attackerFaction !== defeatedFactionId && battle.defenderFaction !== defeatedFactionId)),
+    armies: Object.fromEntries(Object.entries(state.armies).filter(([, army]) => army.factionId !== defeatedFactionId)),
+    courtTalents: { ...state.courtTalents, [defeatedFactionId]: [] },
+    recruitedTalents: Object.fromEntries(Object.entries(state.recruitedTalents).filter(([, talent]) => talent.faction !== defeatedFactionId)),
+    academyVisitors: state.academyVisitors.filter((talent) => talent.faction !== defeatedFactionId),
+    activePolicies: Object.fromEntries(Object.entries(state.activePolicies).filter(([, policy]) => policy.factionId !== defeatedFactionId)),
+    completedPolicies: { ...state.completedPolicies, [defeatedFactionId]: [] },
+    passes: Object.fromEntries(Object.entries(state.passes).map(([passId, pass]) => [passId, pass.factionId === defeatedFactionId ? { ...pass, factionId: nextOwner(pass.from), stationedArmyId: undefined, garrison: 0 } : pass])),
+    roads: Object.fromEntries(Object.entries(state.roads).map(([roadId, road]) => [roadId, road.factionId === defeatedFactionId ? { ...road, factionId: nextOwner(road.from) } : road])),
+    farms: Object.fromEntries(Object.entries(state.farms).map(([farmId, farm]) => [farmId, farm.factionId === defeatedFactionId ? { ...farm, factionId: nextOwner(farm.nodeId) } : farm])),
+    passagePermissions: Object.fromEntries(Object.entries(state.passagePermissions).filter(([factionId]) => factionId !== defeatedFactionId).map(([factionId, permissions]) => [factionId, permissions.filter((id) => id !== defeatedFactionId)])),
+    passageEstablishedAt: Object.fromEntries(Object.entries(state.passageEstablishedAt || {}).filter(([key]) => !key.split(':').includes(defeatedFactionId))),
+    allianceDefenseCommitments: Object.fromEntries(Object.entries(state.allianceDefenseCommitments || {}).filter(([factionId]) => factionId !== defeatedFactionId).map(([factionId, allies]) => [factionId, allies.filter((id) => id !== defeatedFactionId)])),
+    selectedFactionCapital: state.selectedFactionCapital === originalCapitalId ? null : state.selectedFactionCapital,
+  };
+}
+
+function processRestorationRebellions(state: GameState): GameState {
+  const playerFactionId = state.playerFactionId;
+  if (!playerFactionId || !state.defeatedFactions || Object.keys(state.defeatedFactions).length === 0) return state;
+  const monthIndex = state.gameYear * 12 + state.gameMonth;
+  let nextState = state;
+
+  for (const record of Object.values(state.defeatedFactions)) {
+    const elapsedMonths = monthIndex - record.defeatedAtMonthIndex;
+    if (elapsedMonths > 6) {
+      const { [record.factionId]: _expired, ...remainingRecords } = nextState.defeatedFactions || {};
+      nextState = { ...nextState, defeatedFactions: remainingRecords };
+      continue;
+    }
+    if (elapsedMonths < 1 || record.defeatedByFactionId !== playerFactionId) continue;
+    const chance = elapsedMonths <= 3 ? 0.15 + Math.random() * 0.10 : 0.10 + Math.random() * 0.05;
+    if (Math.random() >= chance) continue;
+
+    const capitalCity = nextState.cities[record.originalCapitalId];
+    if (!capitalCity || capitalCity.factionId !== playerFactionId) continue;
+    const adjacentCity = Object.values(nextState.roads)
+      .filter((road) => road.from === capitalCity.id || road.to === capitalCity.id)
+      .map((road) => nextState.cities[road.from === capitalCity.id ? road.to : road.from])
+      .find((city) => city && city.factionId === playerFactionId && city.id !== capitalCity.id);
+    const defeatedFaction = nextState.factions[record.factionId];
+    const playerFaction = nextState.factions[playerFactionId];
+    if (!adjacentCity || !defeatedFaction || !playerFaction) continue;
+
+    const restoredCapital = {
+      ...capitalCity,
+      factionId: record.factionId,
+      isCapital: true,
+      durability: capitalCity.maxDurability,
+      garrisonTroops: Math.max(500, capitalCity.level * 500),
+      stability: 35,
+      isConquered: true,
+    };
+    const restoredAdjacentCity = {
+      ...adjacentCity,
+      factionId: record.factionId,
+      isCapital: false,
+      durability: adjacentCity.maxDurability,
+      garrisonTroops: Math.max(500, adjacentCity.level * 500),
+      stability: 35,
+      isConquered: true,
+    };
+    const restoredTroops = restoredCapital.garrisonTroops + restoredAdjacentCity.garrisonTroops;
+    const { [record.factionId]: _restored, ...remainingRecords } = nextState.defeatedFactions || {};
+    nextState = {
+      ...nextState,
+      defeatedFactions: remainingRecords,
+      cities: {
+        ...nextState.cities,
+        [restoredCapital.id]: restoredCapital,
+        [restoredAdjacentCity.id]: restoredAdjacentCity,
+      },
+      factions: {
+        ...nextState.factions,
+        [record.factionId]: {
+          ...defeatedFaction,
+          capital: restoredCapital.id,
+          cities: [restoredCapital.id, restoredAdjacentCity.id],
+          food: 5000,
+          troops: restoredTroops,
+          allies: [],
+          atWarWith: [playerFactionId],
+          relations: { ...defeatedFaction.relations, [playerFactionId]: -100 },
+          vassalOf: undefined,
+          vassals: [],
+          warStats: {},
+          warHistory: { [playerFactionId]: 1 },
+          peaceCooldownUntil: {},
+        },
+        [playerFactionId]: {
+          ...playerFaction,
+          allies: playerFaction.allies.filter((id) => id !== record.factionId),
+          atWarWith: Array.from(new Set([...playerFaction.atWarWith, record.factionId])),
+          relations: { ...playerFaction.relations, [record.factionId]: -100 },
+          warStats: { ...playerFaction.warStats, [record.factionId]: { consecutiveAttackFailures: 0, citiesLostInWar: 2, initialTroops: playerFaction.troops, totalTroopsLost: 0 } },
+          warHistory: { ...playerFaction.warHistory, [record.factionId]: Math.max(1, (playerFaction.warHistory?.[record.factionId] || 0) + 1) },
+        },
+      },
+      phase: 'paused',
+      pendingRestorationRebellionNotification: {
+        factionId: record.factionId,
+        factionName: defeatedFaction.name,
+        capitalName: restoredCapital.name,
+        adjacentCityName: restoredAdjacentCity.name,
+      },
+      logs: [...nextState.logs.slice(-50), {
+        id: `restoration-${record.factionId}-${monthIndex}`,
+        text: `${defeatedFaction.name}於${restoredCapital.name}發起復國暴動，並奪回${restoredAdjacentCity.name}，已向我國宣戰！`,
+        time: Date.now(),
+        type: 'war',
+      }],
+    };
+  }
+  return nextState;
+}
+
+/**
+ * 終局條件只計算尚有城市且未被標記滅亡的在場政權。皇道（全圖統一）優先於
+ * 霸道（玩家為正式霸主且所有其餘在場政權為附庸），避免最後一國消滅時誤報霸道。
+ */
+export function evaluatePlayerVictory(state: GameState): GameState {
+  const playerFactionId = state.playerFactionId;
+  if (!playerFactionId || state.pendingVictoryNotification) return state;
+  const activeFactions = Object.values(state.factions).filter((faction) => faction.cities.length > 0 && !state.defeatedFactions?.[faction.id]);
+  if (!activeFactions.some((faction) => faction.id === playerFactionId)) return state;
+  const otherFactions = activeFactions.filter((faction) => faction.id !== playerFactionId);
+  const victory = otherFactions.length === 0
+    ? { path: 'huang' as const, title: '皇道大成', message: '天下諸國盡歸一統，四海已無可與我國分庭抗禮之政權。' }
+    : state.hegemonyState?.hegemonId === playerFactionId && otherFactions.every((faction) => faction.vassalOf === playerFactionId)
+      ? { path: 'ba' as const, title: '霸道稱雄', message: '我國已為天下霸主，所有在場政權皆已臣服為附庸。' }
+      : undefined;
+  if (!victory) return state;
+  return {
+    ...state,
+    phase: 'paused',
+    pendingVictoryNotification: victory,
+    pendingHegemonyProclamationNotification: undefined,
+    pendingHegemonChangeNotification: undefined,
+    pendingHegemonTakeoverNotification: undefined,
+    pendingVassalBreakawayNotification: undefined,
+    pendingVassalCallToArmsNotification: undefined,
+    logs: [...state.logs.slice(-50), { id: `victory-${victory.path}-${Date.now()}`, text: `【${victory.title}】${victory.message}`, time: Date.now(), type: 'info' }],
+  };
+}
+
 export function recalculateHegemonyState(state: GameState, notifyOnChange = true): GameState {
-  const factionList = Object.values(state.factions);
+  const factionList = Object.values(state.factions).filter((faction) => {
+    const isExplicitlyDefeated = Boolean(state.defeatedFactions?.[faction.id]);
+    const isExplicitlyZeroCity = Array.isArray(faction.cities) && faction.cities.length === 0 && !faction.capital;
+    return !isExplicitlyDefeated && !isExplicitlyZeroCity;
+  });
   if (factionList.length === 0) return state;
 
   const policyCount = Math.max(1, Object.values(POLICY_TREES).flat().length);
@@ -1226,7 +1520,7 @@ export function recalculateHegemonyState(state: GameState, notifyOnChange = true
     ).toFixed(2)),
   ])) as Record<string, number>;
 
-  const previousHegemonId = state.hegemonyState?.hegemonId && state.factions[state.hegemonyState.hegemonId]
+  const previousHegemonId = state.hegemonyState?.hegemonId && factionList.some((faction) => faction.id === state.hegemonyState!.hegemonId)
     ? state.hegemonyState.hegemonId
     : null;
   let rankLeaderId = factionList[0].id;
@@ -1245,8 +1539,12 @@ export function recalculateHegemonyState(state: GameState, notifyOnChange = true
 
   const hegemonChanged = Boolean(previousHegemonId && previousHegemonId !== hegemonId);
   const breakaways: { factionId: string; formerHegemonId: string; reason: 'outgrew' | 'hegemonLost' }[] = [];
-  const factions = Object.fromEntries(factionList.map((faction) => {
+  const factions = Object.fromEntries(Object.values(state.factions).map((faction) => {
+    if (!factionList.some((activeFaction) => activeFaction.id === faction.id)) {
+      return [faction.id, { ...faction, nationalPower: 0, vassalOf: undefined, vassals: [] }];
+    }
     let vassalOf = faction.vassalOf && state.factions[faction.vassalOf] ? faction.vassalOf : undefined;
+    if (vassalOf && !factionList.some((activeFaction) => activeFaction.id === vassalOf)) vassalOf = undefined;
     if (vassalOf && (vassalOf === faction.id || (hegemonChanged && vassalOf === previousHegemonId))) {
       breakaways.push({ factionId: faction.id, formerHegemonId: vassalOf, reason: 'hegemonLost' });
       vassalOf = undefined;
@@ -1353,7 +1651,7 @@ export function recalculateHegemonyState(state: GameState, notifyOnChange = true
       }],
     });
   }
-  return withHegemonyTutorialPrompt(baseState);
+  return evaluatePlayerVictory(withHegemonyTutorialPrompt(baseState));
 }
 
 /** 玩家只有在國力排名第一時才可將資格轉化為正式霸主；舊霸主的附庸不會自動歸屬新霸主。 */
@@ -1427,6 +1725,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'START_GAME': {
       const newState = initGameForFaction(action.factionId, action.era || state.era);
+      newState.characterCodex = mergeCharacterCodexProgress(newState.characterCodex, state.characterCodex);
       // 開啟教學的新局自動顯示任務選單；進度一律自本局重新開始。
       newState.tutorialEnabled = state.tutorialEnabled;
       newState.tutorialVisible = state.tutorialEnabled;
@@ -1442,18 +1741,26 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     case 'SET_PLAYER': {
       return { ...state, playerNickname: action.nickname };
     }
+    case 'MERGE_ACCOUNT_CODEX': {
+      return { ...state, characterCodex: mergeCharacterCodexProgress(state.characterCodex, action.progress) };
+    }
     case 'SET_ERA': {
       return { ...state, era: action.era };
     }
     case 'LOAD_GAME': {
-      return normalizeLoadedGame(action.savedState);
+      const loaded = normalizeLoadedGame(action.savedState);
+      return { ...loaded, characterCodex: mergeCharacterCodexProgress(loaded.characterCodex, state.characterCodex) };
     }
     case 'RETURN_TO_MENU': {
-      return { ...createInitialState(), playerNickname: state.playerNickname };
+      return { ...createInitialState(), playerNickname: state.playerNickname, characterCodex: state.characterCodex };
     }
     case 'TICK': {
       if (state.phase !== 'playing') return state;
-      return tickGame(state, action.deltaSeconds);
+      const ticked = tickGame(state, action.deltaSeconds);
+      const tianwuChangedFromXiaoToAn = state.cities['A-7']?.factionId === 'xiao' && ticked.cities['A-7']?.factionId === 'an';
+      return tianwuChangedFromXiaoToAn
+        ? maybeUnlockBaiJingyiTianwu(ticked, 'an', 'xiao', 'A-7')
+        : ticked;
     }
     case 'PAUSE': {
       return { ...state, phase: 'paused' };
@@ -1559,9 +1866,26 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
         },
         talentAssignments: newTalentAssignments,
       };
-      return policyFactionId === state.playerFactionId
+      const tutorialAdvanced = policyFactionId === state.playerFactionId
         ? advanceTutorialProgress(nextState, 'policy', 2)
         : nextState;
+      const isJiangYiAsChancellor = action.ministerId === 't-jiang-yi'
+        && (state.courtTalents[policyFactionId] || []).some((assignment) => (
+          assignment.talentId === 't-jiang-yi'
+          && assignment.role === 'minister'
+          && assignment.officeId === 'chengxiang'
+        ));
+      const withJiangYiStory = isJiangYiAsChancellor
+        ? unlockJiangYiCodexStory(tutorialAdvanced, 'jiang-yi-policy')
+        : tutorialAdvanced;
+      const isWeiYingAsMinister = policyFactionId === state.playerFactionId
+        && action.ministerId === 't-wei-ying'
+        && (state.courtTalents[policyFactionId] || []).some((assignment) => (
+          assignment.talentId === 't-wei-ying' && assignment.role === 'minister'
+        ));
+      return isWeiYingAsMinister
+        ? unlockWeiYingCodexStory(withJiangYiStory, 'wei-ying-court-record')
+        : withJiangYiStory;
     }
     case 'SELECT_NODE': {
       const nextState = { ...state, selectedNodeId: action.nodeId, selectedFarmId: null, selectedPassId: null, selectedFactionCapital: null };
@@ -1946,9 +2270,15 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     case 'ASSIGN_TALENT': {
       const nextState = assignTalent(state, action.factionId, action.talentId, action.role, action.officeId, action.armyId);
       if (action.factionId !== state.playerFactionId || nextState === state) return nextState;
-      return action.role === 'minister'
+      const tutorialAdvanced = action.role === 'minister'
         ? advanceTutorialProgress(nextState, 'minister', 2)
         : advanceTutorialProgress(nextState, 'army', 4);
+      const withLiZhonggeStories = action.talentId === 't-li-zhong-ge' && action.role === 'minister' && action.officeId === 'sicheng'
+        ? maybeUnlockLiZhonggeLegalistStories(tutorialAdvanced, action.factionId)
+        : tutorialAdvanced;
+      return action.talentId === 't-bai-jing-yi'
+        ? maybeUnlockBaiJingyiColdRain(withLiZhonggeStories, action.factionId)
+        : withLiZhonggeStories;
     }
     case 'UNASSIGN_TALENT': {
       return unassignTalent(state, action.factionId, action.talentId, action.role);
@@ -2138,6 +2468,21 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     }
     case 'DISMISS_ROYAL_BIRTH_NOTIFICATION': {
       return { ...state, pendingRoyalBirthNotification: undefined, phase: 'playing' };
+    }
+    case 'DISMISS_RESTORATION_REBELLION_NOTIFICATION': {
+      return { ...state, pendingRestorationRebellionNotification: undefined, phase: 'playing' };
+    }
+    case 'DISMISS_VICTORY_NOTIFICATION': {
+      return { ...state, pendingVictoryNotification: undefined, phase: 'playing' };
+    }
+    case 'DISMISS_CODEX_NOTIFICATION': {
+      const [nextNotification, ...remainingNotifications] = state.pendingCodexNotifications || [];
+      return {
+        ...state,
+        pendingCodexNotification: nextNotification,
+        pendingCodexNotifications: remainingNotifications,
+        phase: nextNotification ? 'paused' : 'playing',
+      };
     }
     case 'USE_SIEGE_TACTIC': {
       const battle = state.battles[action.battleId];
@@ -2475,6 +2820,10 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
       if (!factionConfig) continue;
       let updatedFaction = { ...faction };
       let rulerDied = false;
+      // 舊存檔的無固定逝世年份君主補入一次性的 65–70 歲壽命，之後不再重新抽取。
+      if (!updatedFaction.rulerDeathYear && !updatedFaction.rulerDeathAge) {
+        updatedFaction.rulerDeathAge = 65 + Math.floor(Math.random() * 6);
+      }
       // 每年君主年齡+1
       if (yearChanged) {
         updatedFaction.rulerAge = faction.rulerAge + 1;
@@ -2487,6 +2836,33 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           consorts: updatedFaction.royalFamily.consorts.map(c => ({ ...c, age: c.age + 1 })),
         };
       }
+      // 年滿十四歲的宗府子嗣可直接作為皇家人才進入閒置名單；不佔一般禮賢館／學府容量，且不可驅逐。
+      if (updatedFaction.royalFamily) {
+        const children = updatedFaction.royalFamily.children.map((child) => {
+          if (child.age < 14) return child;
+          const talentId = child.talentId || `royal-child-${factionId}-${child.id}`;
+          const attrs = child.attrs.length > 0 ? child.attrs : ['儒'];
+          const existing = newState.recruitedTalents[talentId];
+          newState.recruitedTalents[talentId] = existing
+            ? { ...existing, name: child.name, faction: factionId, attrs, age: child.age, source: 'royal' }
+            : {
+              id: talentId,
+              name: child.name,
+              faction: factionId,
+              attrs,
+              age: child.age,
+              strategy: 3,
+              abilities: generateTalentAbilities(attrs, 3),
+              source: 'royal',
+            };
+          const currentAssignments = newState.courtTalents[factionId] || [];
+          if (!currentAssignments.some((assignment) => assignment.talentId === talentId)) {
+            newState.courtTalents[factionId] = [...currentAssignments, { talentId, role: 'idle', yearAppointed: newState.gameYear }];
+          }
+          return { ...child, talentId };
+        });
+        updatedFaction.royalFamily = { ...updatedFaction.royalFamily, children };
+      }
       // 君主逝世檢查
       // 1. 固定逝世年份（安/大祁/殷）
       if (factionConfig.rulerDeathYear && newYear >= factionConfig.rulerDeathYear) {
@@ -2494,11 +2870,9 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           rulerDied = true;
         }
       }
-      // 2. 50歲後每年20%機率逝世（李/韓/蒼狼）
-      if (!factionConfig.rulerDeathYear && updatedFaction.rulerAge >= 50 && yearChanged) {
-        if (Math.random() < 0.20) {
-          rulerDied = true;
-        }
+      // 2. 無固定史實逝世年份的君主依本局固定壽命於 65–70 歲逝世。
+      if (!factionConfig.rulerDeathYear && yearChanged && updatedFaction.rulerAge >= (updatedFaction.rulerDeathAge || 70)) {
+        rulerDied = true;
       }
       if (rulerDied) {
         // 確定繼承人
@@ -2531,6 +2905,24 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
             updatedFaction.rulerAge = successorChild.age;
             // 儲君或最年長子嗣即位時必須完整沿用既有性別，女性繼承人同樣合法。
             updatedFaction.rulerGender = successorChild.gender;
+            const successorTalentId = successorChild.talentId || `royal-child-${factionId}-${successorChild.id}`;
+            const successorTalentIds = new Set([
+              successorTalentId,
+              ...getEraConfig(newState.era).talents
+                .filter((talent) => talent.faction === factionId && talent.name === successorName)
+                .map((talent) => talent.id),
+              ...Object.values(newState.recruitedTalents)
+                .filter((talent) => talent.faction === factionId && talent.name === successorName)
+                .map((talent) => talent.id),
+            ]);
+            newState.courtTalents[factionId] = (newState.courtTalents[factionId] || []).filter((assignment) => !successorTalentIds.has(assignment.talentId));
+            newState.recruitedTalents = Object.fromEntries(
+              Object.entries(newState.recruitedTalents).filter(([talentId]) => !successorTalentIds.has(talentId)),
+            );
+            newState.armies = Object.fromEntries(Object.entries(newState.armies).map(([armyId, army]) => [
+              armyId,
+              army.generalTalentId && successorTalentIds.has(army.generalTalentId) ? { ...army, generalTalentId: undefined } : army,
+            ]));
           }
           // 大祁例外：蕭恩開即位後前兩個孩子是蕭午鎮與蕭午鈴
           if (factionId === 'xiao' && successorName === '蕭恩開') {
@@ -2565,9 +2957,10 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           }];
         }
       }
-      // 宗府每年30%機率生子（需有妃嬪）
-      if (yearChanged && updatedFaction.royalFamily && updatedFaction.royalFamily.consorts.length > 0) {
-        if (Math.random() < 0.30) {
+      // 宗府生子：四十歲後機率減半、五十歲後固定為 5%，每位君主至多十二名子嗣。
+      if (yearChanged && updatedFaction.royalFamily && updatedFaction.royalFamily.consorts.length > 0 && updatedFaction.royalFamily.children.length < 12) {
+        const birthChance = updatedFaction.rulerAge > 50 ? 0.05 : updatedFaction.rulerAge > 40 ? 0.15 : 0.30;
+        if (Math.random() < birthChance) {
           const rulerSurname = updatedFaction.ruler.charAt(0);
           const childGender = Math.random() < 0.5 ? 'male' : 'female';
           const childGiven = getRoyalGivenName(childGender);
@@ -2607,10 +3000,14 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
       newState.factions[factionId] = updatedFaction;
     }
 
+    newState = processRestorationRebellions(newState);
+
     // 歷史人才在指定年份出現；新局略過的延後人物不可永久遺失。
     if (yearChanged) {
       for (const talent of getEraTalents(newState.era)) {
         if (!talent.unlockYear || talent.unlockYear > newYear || !newState.factions[talent.faction]) continue;
+        // 同名宗府儲君已即位時，固定人物資料不能在同一輪年度結算中重新寫回朝臣名冊。
+        if (newState.factions[talent.faction].ruler === talent.name) continue;
         const assignments = newState.courtTalents[talent.faction] || [];
         if (assignments.some((assignment) => assignment.talentId === talent.id)) continue;
         if (getFactionTalentCount(newState, talent.faction) >= TALENT_CAPACITY) {
@@ -3223,6 +3620,7 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           time: Date.now(),
           type: 'diplo',
         }];
+        newState = recordBaiJingyiColdRainEnvoy(newState, diplomacy.fromFaction, diplomacy.toFaction);
       } else if (diplomacy.type === 'break') {
         // 斷交完成：解除同盟關係
         if (newState.factions[diplomacy.fromFaction] && newState.factions[diplomacy.toFaction]) {
@@ -3540,6 +3938,9 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
             time: Date.now(),
             type: 'info',
           }];
+          if (army.factionId === newState.playerFactionId && army.generalTalentId === 't-wei-ying') {
+            newState = recordWeiYingWindSicknessCondition(newState, 'training-completed');
+          }
         } else {
           // 正常情況下訓練目標即為本次三個月可達數值；保留相容分支。
           newState.armies[armyId] = { ...army, power: newPower, trainingProgress: 0 };
@@ -3570,6 +3971,10 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           type: 'info',
         }];
       }
+      if (policy.factionId === newState.playerFactionId && policy.ministerId === 't-wei-ying') {
+        newState = recordWeiYingWindSicknessCondition(newState, 'policy-completed');
+      }
+      newState = maybeUnlockLiZhonggeLegalistStories(newState, policy.factionId);
       policiesToRemove.push(policyKey);
       // 解除朝臣鎖定
       if (newState.talentAssignments[policy.ministerId]?.type === 'policy' && newState.talentAssignments[policy.ministerId]?.policyKey === policyKey) {
@@ -4469,6 +4874,7 @@ function processBattleTick(
         const oldFactionId = targetCity.factionId;
         const newFactionId = battle.attackerFaction;
         const wasCapital = targetCity.isCapital;
+        let defeatedCapitalId: string | undefined;
         const warNumber = Math.max(
           newState.factions[newFactionId]?.warHistory?.[oldFactionId] || 1,
           newState.factions[oldFactionId]?.warHistory?.[newFactionId] || 1,
@@ -4507,8 +4913,18 @@ function processBattleTick(
             oldFactionId,
             `${newState.factions[newFactionId]?.name || '攻方'}攻破${newState.factions[oldFactionId]?.name || '守方'}首都${targetCity.name}；此為雙方首次戰爭，守方求和，首都不易手。`,
           );
-          newState.factions = capitalPeace.factions;
-          newState.logs = capitalPeace.logs;
+          const codexPeace = maybeUnlockJiangYiDaijingPeace(
+            capitalPeace,
+            battle.armyId ? newState.armies[battle.armyId] : undefined,
+            newFactionId,
+            oldFactionId,
+            warNumber,
+          );
+          newState.factions = codexPeace.factions;
+          newState.logs = codexPeace.logs;
+          newState.characterCodex = codexPeace.characterCodex;
+          newState.pendingCodexNotification = codexPeace.pendingCodexNotification;
+          newState.phase = codexPeace.phase;
           return;
         }
         newState.cities[battle.targetNodeId] = {
@@ -4547,6 +4963,7 @@ function processBattleTick(
                 type: 'war',
               }];
             } else {
+              defeatedCapitalId = newState.factions[oldFactionId].capital || battle.targetNodeId;
               newState.factions[oldFactionId] = {
                 ...newState.factions[oldFactionId],
                 capital: '',
@@ -4572,6 +4989,9 @@ function processBattleTick(
           if (farm.nodeId === battle.targetNodeId) {
             newState.farms[farmId] = { ...farm, factionId: newFactionId };
           }
+        }
+        if (defeatedCapitalId) {
+          newState = removeDefeatedFactionReferences(newState, oldFactionId, defeatedCapitalId, newFactionId);
         }
         battlesToRemove.push(battleId);
         // 更新戰爭評分：被佔城池數+1，攻方連續進攻失敗重置
@@ -4603,6 +5023,7 @@ function processBattleTick(
           time: Date.now(),
           type: 'war',
         }];
+        newState = maybeUnlockBaiJingyiTianwu(newState, newFactionId, battle.defenderFaction, battle.targetNodeId);
         if (newFactionId === newState.playerFactionId || oldFactionId === newState.playerFactionId) {
           newState.pendingSiegeResultNotification = {
             outcome: 'victory',
@@ -5689,6 +6110,217 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
   };
 }
 
+export function maybeUnlockJiangYiDaijingPeace(
+  state: GameState,
+  army: ArmyState | undefined,
+  victorFactionId: string,
+  defeatedFactionId: string,
+  warNumber: number,
+): GameState {
+  return victorFactionId === state.playerFactionId
+    && defeatedFactionId === 'an'
+    && warNumber === 1
+    && army?.generalTalentId === 't-jiang-yi'
+    ? unlockJiangYiCodexStory(state, 'jiang-yi-first-war')
+    : state;
+}
+
+function unlockJiangYiCodexStory(state: GameState, storyId: 'jiang-yi-policy' | 'jiang-yi-first-war'): GameState {
+  const entryId = 't-jiang-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'jiang-yi-policy'
+    ? { title: '江逸・致君上', message: '江逸以丞相之位主持首項政策，人物篇「致君上」已解鎖。' }
+    : { title: '江逸・大井川戰報', message: '江逸統兵擊潰安氏丹陽並迫使其求和，人物篇「大井川戰報」已解鎖。' };
+  return {
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    pendingCodexNotification: { entryId, storyId, title: story.title, message: story.message },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
+    }],
+  };
+}
+
+function unlockWeiYingCodexStory(state: GameState, storyId: 'wei-ying-court-record' | 'wei-ying-wind-sickness'): GameState {
+  const entryId = 't-wei-ying';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'wei-ying-court-record'
+    ? { title: '魏英・朝會記事', message: '魏英以朝臣之位主持政策，人物篇「朝會記事」已解鎖。' }
+    : { title: '魏英・風疾', message: '魏英完成政策並統領軍隊完成訓練，人物篇「風疾」已解鎖。' };
+  return {
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    pendingCodexNotification: { entryId, storyId, title: story.title, message: story.message },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
+    }],
+  };
+}
+
+function recordWeiYingWindSicknessCondition(
+  state: GameState,
+  condition: 'policy-completed' | 'training-completed',
+): GameState {
+  const entryId = 't-wei-ying';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.conditions?.[condition]) return state;
+  const conditions = { ...(progress.conditions || {}), [condition]: true };
+  const nextState: GameState = {
+    ...state,
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: { ...progress, conditions },
+    },
+  };
+  return conditions['policy-completed'] && conditions['training-completed']
+    ? unlockWeiYingCodexStory(nextState, 'wei-ying-wind-sickness')
+    : nextState;
+}
+
+function enqueueCodexNotification(state: GameState, notification: CodexNotification): GameState {
+  if (!state.pendingCodexNotification) return { ...state, pendingCodexNotification: notification };
+  return {
+    ...state,
+    pendingCodexNotifications: [...(state.pendingCodexNotifications || []), notification],
+  };
+}
+
+function maybeUnlockLiZhonggeLegalistStories(state: GameState, factionId: string): GameState {
+  if (factionId !== state.playerFactionId) return state;
+  const entryId = 't-li-zhong-ge';
+  const progress = state.characterCodex?.[entryId];
+  const playerStillHasLiZhongge = (state.courtTalents[factionId] || []).some((assignment) => assignment.talentId === entryId);
+  if (!progress?.unlockedAt || !playerStillHasLiZhongge) return state;
+  const legalistPolicies = (state.completedPolicies[factionId] || []).filter((policyId) => policyId.startsWith('legalist-'));
+  const isSicheng = (state.courtTalents[factionId] || []).some((assignment) => (
+    assignment.talentId === entryId && assignment.role === 'minister' && assignment.officeId === 'sicheng'
+  ));
+  let nextState = state;
+  if (isSicheng && legalistPolicies.length >= 1) nextState = unlockLiZhonggeCodexStory(nextState, 'li-zhongge-ruined-temple');
+  if (legalistPolicies.length >= 3) nextState = unlockLiZhonggeCodexStory(nextState, 'li-zhongge-resist-fields');
+  return nextState;
+}
+
+function unlockLiZhonggeCodexStory(state: GameState, storyId: 'li-zhongge-ruined-temple' | 'li-zhongge-resist-fields'): GameState {
+  const entryId = 't-li-zhong-ge';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'li-zhongge-ruined-temple'
+    ? { title: '李重葛・破廟', message: '李重葛任司丞後見證首項法家政策完成，人物篇「破廟」已解鎖。' }
+    : { title: '李重葛・抗田', message: '李重葛見證三項法家政策完成，人物篇「抗田」已解鎖。' };
+  return enqueueCodexNotification({
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
+    }],
+  }, { entryId, storyId, title: story.title, message: story.message });
+}
+
+function isPlayerAnWithBaiJingyiAppointed(state: GameState, factionId: string): boolean {
+  return factionId === 'an'
+    && factionId === state.playerFactionId
+    && (state.courtTalents[factionId] || []).some((assignment) => (
+      assignment.talentId === 't-bai-jing-yi' && assignment.role !== 'idle'
+    ));
+}
+
+function recordBaiJingyiColdRainEnvoy(state: GameState, fromFactionId: string, toFactionId: string): GameState {
+  if (toFactionId !== 'xiao' || !isPlayerAnWithBaiJingyiAppointed(state, fromFactionId)) return state;
+  const entryId = 't-bai-jing-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.conditions?.['bai-jingyi-xiao-envoy-completed']) return state;
+  return maybeUnlockBaiJingyiColdRain({
+    ...state,
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        conditions: { ...(progress.conditions || {}), 'bai-jingyi-xiao-envoy-completed': true },
+      },
+    },
+  }, fromFactionId);
+}
+
+function maybeUnlockBaiJingyiColdRain(state: GameState, factionId: string): GameState {
+  const progress = state.characterCodex?.['t-bai-jing-yi'];
+  return progress?.conditions?.['bai-jingyi-xiao-envoy-completed'] && isPlayerAnWithBaiJingyiAppointed(state, factionId)
+    ? unlockBaiJingyiCodexStory(state, 'bai-jingyi-cold-rain')
+    : state;
+}
+
+function maybeUnlockBaiJingyiTianwu(
+  state: GameState,
+  attackerFactionId: string,
+  defenderFactionId: string,
+  capturedCityId: string,
+): GameState {
+  return attackerFactionId === 'an'
+    && defenderFactionId === 'xiao'
+    && capturedCityId === 'A-7'
+    && isPlayerAnWithBaiJingyiAppointed(state, attackerFactionId)
+    ? unlockBaiJingyiCodexStory(state, 'bai-jingyi-tianwu')
+    : state;
+}
+
+function unlockBaiJingyiCodexStory(state: GameState, storyId: 'bai-jingyi-cold-rain' | 'bai-jingyi-tianwu'): GameState {
+  const entryId = 't-bai-jing-yi';
+  const progress = state.characterCodex?.[entryId];
+  if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
+  const story = storyId === 'bai-jingyi-cold-rain'
+    ? { title: '白靜伊・丹陽府，寒雨', message: '白靜伊完成對蕭氏大祁的出使，人物篇「丹陽府，寒雨」已解鎖。' }
+    : { title: '白靜伊・天武', message: '白靜伊見證安氏攻佔天武城，人物篇「天武」已解鎖。' };
+  return enqueueCodexNotification({
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: {
+        ...progress,
+        stories: { ...(progress.stories || {}), [storyId]: { unlockedAt: Date.now() } },
+      },
+    },
+    logs: [...state.logs.slice(-50), {
+      id: `codex-${storyId}-${Date.now()}`,
+      text: `風雲史錄：${story.message}`,
+      time: Date.now(),
+      type: 'info',
+    }],
+  }, { entryId, storyId, title: story.title, message: story.message });
+}
+
 export function formatPassBreachLog(defenderFactionName: string, passName: string, attackerFactionName: string): string {
   return `${defenderFactionName}的${passName}被${attackerFactionName}攻破！`;
 }
@@ -6566,6 +7198,8 @@ const NOTIFICATION_ACTION_FIELDS: Partial<Record<GameAction['type'], keyof GameS
   DISMISS_DIPLOMACY_NOTIFICATION: 'pendingDiplomacyNotification',
   DISMISS_MINISTER_DEATH_NOTIFICATION: 'pendingMinisterDeathNotification',
   DISMISS_ROYAL_BIRTH_NOTIFICATION: 'pendingRoyalBirthNotification',
+  DISMISS_RESTORATION_REBELLION_NOTIFICATION: 'pendingRestorationRebellionNotification',
+  DISMISS_VICTORY_NOTIFICATION: 'pendingVictoryNotification',
 };
 
 function getNotificationKey(state: GameState, field?: keyof GameState): string | undefined {
@@ -6651,6 +7285,32 @@ const GameContext = createContext<GameContextType | null>(null);
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const lastTickRef = useRef<number>(Date.now());
+  const playerQuery = trpc.player.me.useQuery(undefined, { retry: false, staleTime: 60_000 });
+  // 首頁單元測試會以精簡 player API mock 掛載 GameProvider；正式 tRPC client 一律提供 codex router。
+  const codexApi = (trpc as any).codex;
+  const accountCodexQuery = codexApi?.get?.useQuery(undefined, { enabled: Boolean(playerQuery.data), staleTime: 0 });
+  const syncAccountCodex = codexApi?.sync?.useMutation();
+  const lastSyncedCodexRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!playerQuery.data || !accountCodexQuery?.data?.progress) return;
+    dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress: accountCodexQuery.data.progress });
+  }, [playerQuery.data?.id, accountCodexQuery?.data?.progress]);
+
+  useEffect(() => {
+    if (!playerQuery.data || !syncAccountCodex) {
+      lastSyncedCodexRef.current = '';
+      return;
+    }
+    const serialized = JSON.stringify(state.characterCodex || {});
+    if (serialized === lastSyncedCodexRef.current) return;
+    syncAccountCodex.mutate({ progress: state.characterCodex || {} }, {
+      onSuccess: ({ progress }: { progress: AccountCodexProgress }) => {
+        lastSyncedCodexRef.current = JSON.stringify(progress);
+        dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress });
+      },
+    });
+  }, [playerQuery.data?.id, state.characterCodex, syncAccountCodex]);
 
   useEffect(() => {
     if (state.phase !== 'playing') {

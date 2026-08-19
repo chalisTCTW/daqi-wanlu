@@ -86,6 +86,17 @@ describe('CapitalPanel 都城分組與政策樹互動', () => {
     expect(screen.queryByText(/有效城池/)).toBeNull();
   });
 
+  it('不在稷府列出已滅且無城池的政權，避免提供失效外交入口', () => {
+    const state = buildCapitalTestState('jifu');
+    state.factions.an = { ...state.factions.an, cities: [], capital: '', atWarWith: [], allies: [] };
+    state.defeatedFactions = { an: { factionId: 'an', originalCapitalId: 'A-1', defeatedAtMonthIndex: 1, defeatedByFactionId: 'han' } };
+    gameContextMock.current = { state, dispatch: vi.fn() };
+    const view = render(<CapitalPanel />);
+
+    expect(within(view.container).queryByText(new RegExp(FACTIONS.an.name))).toBeNull();
+    expect(within(view.container).getAllByText(new RegExp(FACTIONS.han.name)).length).toBeGreaterThan(0);
+  });
+
   it('點擊政策樹節點後開啟詳情視窗，呈現效果、門檻、成本與可指派朝臣', () => {
     const rootPolicy = POLICY_TREES.find(policy => !policy.prerequisite)!;
     const matchingTalent = TALENTS.find(talent => talent.faction === 'han' && talent.attrs.some(attr => rootPolicy.requiredAttr.includes(attr)))!;

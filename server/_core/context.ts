@@ -16,7 +16,8 @@ export async function createContext(
   // Skip OAuth auth for custom player/saves routes to avoid latency and 504 timeouts
   const path = opts.req.path.replace('/api/trpc/', '');
   const skipAuthPaths = ['player.register', 'player.login', 'player.me', 'player.logout',
-                        'saves.list', 'saves.save', 'saves.load', 'saves.delete'];
+                        'saves.list', 'saves.save', 'saves.load', 'saves.delete',
+                        'codex.get', 'codex.sync'];
   const shouldSkipAuth = skipAuthPaths.some(p => path.startsWith(p));
 
   if (!shouldSkipAuth) {

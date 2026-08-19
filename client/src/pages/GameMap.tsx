@@ -155,6 +155,96 @@ const TUTORIAL_CONTEXT_GUIDES = {
   hegemony: { title: '霸主功能說明', text: '天下已出現霸主或您已具僭越資格。請於稷府查看國力排名、附庸關係與邦屬外交；稱霸、入朝、威服與調停都會在此統一處理。' },
 } as const;
 
+function TutorialCharacterImage({ src }: { src: string }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const imageSrc = attempt === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`;
+
+  return (
+    <div
+      style={{
+        position: 'relative', width: 64, height: 100, borderRadius: 6, flexShrink: 0,
+        overflow: 'hidden', background: 'rgba(8, 12, 27, 0.86)', border: '1px solid rgba(160,176,240,0.32)',
+      }}
+      data-media-status={status}
+    >
+      <img
+        src={imageSrc}
+        alt="祁君 蕭雲霽"
+        loading="eager"
+        decoding="async"
+        onLoad={() => setStatus('ready')}
+        onError={() => setStatus('failed')}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: status === 'failed' ? 0 : 1, transition: 'opacity 160ms ease-out' }}
+      />
+      {status === 'loading' && (
+        <span role="status" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 6, textAlign: 'center', color: '#c8d2ff', fontSize: 10, lineHeight: 1.35 }}>
+          載入導師…
+        </span>
+      )}
+      {status === 'failed' && (
+        <button
+          type="button"
+          onClick={() => { setStatus('loading'); setAttempt((value) => value + 1); }}
+          style={{ position: 'absolute', inset: 0, padding: 6, border: 'none', background: 'rgba(20, 25, 47, 0.96)', color: '#f0d27b', cursor: 'pointer', fontSize: 10, lineHeight: 1.35 }}
+        >
+          導師圖片未載入
+          <br />點此重試
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ResilientMapImage({ src, label }: { src: string; label: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const imageSrc = attempt === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`;
+
+  const retry = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    event?.stopPropagation();
+    setStatus('loading');
+    setAttempt((value) => value + 1);
+  };
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }} data-media-status={status}>
+      <img
+        src={imageSrc}
+        alt=""
+        draggable={false}
+        loading="eager"
+        decoding="async"
+        onError={() => {
+          if (attempt === 0) retry();
+          else setStatus('failed');
+        }}
+        onLoad={() => setStatus('ready')}
+        style={{ width: '100%', height: '100%', display: status === 'failed' ? 'none' : 'block', objectFit: 'contain' }}
+      />
+      {status === 'loading' && (
+        <span
+          role="status"
+          aria-label={`${label}圖示載入中`}
+          style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'rgba(255, 238, 184, 0.92)', fontSize: '0.75em', lineHeight: 1, textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}
+        >
+          …
+        </span>
+      )}
+      {status === 'failed' && (
+        <button
+          type="button"
+          aria-label={`${label}圖示未載入，點擊重試`}
+          onClick={retry}
+          style={{ position: 'absolute', inset: 0, padding: 0, border: 'none', background: 'rgba(12, 15, 28, 0.88)', color: '#f0d27b', cursor: 'pointer', fontSize: '0.55em', lineHeight: 1.1 }}
+        >
+          重試
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function TutorialOverlay() {
   const { state, dispatch } = useGame();
   if (!state.tutorialEnabled || !state.tutorialVisible) return null;
@@ -176,7 +266,7 @@ export function TutorialOverlay() {
     return (
       <div style={shellStyle}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          <img src={tutorialCharImg} alt="祁君 蕭雲霽" style={{ width: 64, height: 100, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
+          <TutorialCharacterImage src={tutorialCharImg} />
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: 14, color: '#ffd36b', fontWeight: 600 }}>祁君 蕭雲霽｜{contextGuide.title}</span>
@@ -196,7 +286,7 @@ export function TutorialOverlay() {
     return (
       <div style={shellStyle}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          <img src={tutorialCharImg} alt="祁君 蕭雲霽" style={{ width: 64, height: 100, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
+          <TutorialCharacterImage src={tutorialCharImg} />
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: 14, color: '#a0b0f0', fontWeight: 600 }}>祁君 蕭雲霽｜{guide.title}・{step.title}</span>
@@ -215,7 +305,7 @@ export function TutorialOverlay() {
   return (
     <div style={shellStyle}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <img src={tutorialCharImg} alt="祁君 蕭雲霽" style={{ width: 64, height: 100, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
+        <TutorialCharacterImage src={tutorialCharImg} />
         <div style={{ flex: 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 14, color: '#a0b0f0', fontWeight: 600 }}>祁君 蕭雲霽｜治理引導</span>
@@ -888,8 +978,10 @@ export default function GameMap() {
                 >
                   {/* 陣營顏色底色 (縮小75%) */}
                   <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
-                  {/* 關隘圖示 PNG (縮小75%) */}
-                  <image href="/manus-storage/icon_pass_471bf4bb.png" x={-2.25} y={-2.25} width={4.5} height={4.5} preserveAspectRatio="xMidYMid meet" />
+                  {/* 關隘圖示使用 HTML img：正式站媒體會重新導向至儲存 CDN，避免 SVG image 在該鏈路下破圖。 */}
+                  <foreignObject x={-2.25} y={-2.25} width={4.5} height={4.5}>
+                    <ResilientMapImage src="/manus-storage/icon_pass_471bf4bb.png" label={pass.name} />
+                  </foreignObject>
                   {/* 金色裝飾邊框 (縮小75%) */}
                   <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
                   {/* 關隘名稱 */}
@@ -960,16 +1052,17 @@ export default function GameMap() {
                   </defs>
                   {/* 陣營顏色底色 */}
                   <rect x={3} y={3} width={34} height={38} rx={5} fill={desaturateColor(color, 0.85)} />
-                  {/* 城池圖示 PNG - 根據等級和首都使用不同圖示 */}
-                  <image
-                    href={city.isCapital
-                      ? "/manus-storage/icon_capital_30187e87.png"
-                      : city.level >= 6
-                        ? "/manus-storage/icon_city_high_d205ffe3.png"
-                        : "/manus-storage/icon_city_low_dae327a8.png"}
-                    x={2} y={0} width={36} height={40}
-                    preserveAspectRatio="xMidYMid meet"
-                  />
+                  {/* 城池圖示使用 HTML img：保留原始 PNG，並避免 SVG image 經儲存 CDN 重新導向時破圖。 */}
+                  <foreignObject x={2} y={0} width={36} height={40}>
+                    <ResilientMapImage
+                      src={city.isCapital
+                        ? "/manus-storage/icon_capital_30187e87.png"
+                        : city.level >= 6
+                          ? "/manus-storage/icon_city_high_d205ffe3.png"
+                          : "/manus-storage/icon_city_low_dae327a8.png"}
+                      label={city.name}
+                    />
+                  </foreignObject>
                   {/* 首都額外裝飾 */}
                   {city.isCapital && (
                     <>
@@ -1481,8 +1574,10 @@ export default function GameMap() {
                 }}
               >
                 <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
-                  {/* 茅草屋 PNG 圖示 */}
-                  <image href="/manus-storage/icon_village_6f85d293.png" x={2} y={0} width={28} height={26} preserveAspectRatio="xMidYMid meet" opacity={0.85} />
+                  {/* 茅草屋圖示改用 HTML img，與城池／關隘共用可靠的 CDN 載入方式。 */}
+                  <foreignObject x={2} y={0} width={28} height={26} opacity={0.85}>
+                    <ResilientMapImage src="/manus-storage/icon_village_6f85d293.png" label={village.name} />
+                  </foreignObject>
                   {/* 旗幟（若被佔領） */}
                   {village.ownerFactionId && (
                     <>
@@ -1959,6 +2054,45 @@ export default function GameMap() {
               </div>
             </div>
             <MobileEventActions details={{ summary: '展開宗府細節', content: <>可至宗府查看子嗣與宗室狀態，並進行後續宗府管理。</> }} actions={[{ label: '確認喜訊', onClick: () => dispatch({ type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' }) }]} />
+          </div>
+        );
+      })()}
+      {/* 已滅政權的復國暴動戰報 */}
+      {state.pendingRestorationRebellionNotification && (() => {
+        const notif = state.pendingRestorationRebellionNotification;
+        return (
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
+            position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+            width: 420, background: 'rgba(20,10,14,0.98)', border: '2px solid #c86758',
+            borderRadius: 10, padding: 20, zIndex: 240, backdropFilter: 'blur(12px)',
+            boxShadow: '0 0 42px rgba(200,103,88,.30)', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+          }}>
+            <div style={{ textAlign: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 22, color: '#f0a08b', fontWeight: 'bold', marginBottom: 8 }}>復國暴動</div>
+              <div style={{ fontSize: 14, color: '#f0d1c5', lineHeight: 1.75 }}>
+                <strong style={{ color: '#ffd1bb' }}>{notif.factionName}</strong>殘部於<strong style={{ color: '#ffd1bb' }}>{notif.capitalName}</strong>起事，並奪取相鄰的<strong style={{ color: '#ffd1bb' }}>{notif.adjacentCityName}</strong>；復國軍已向我國宣戰。
+              </div>
+            </div>
+            <MobileEventActions details={{ summary: '展開戰局細節', content: <>復國軍已重新取得兩座相鄰城池，外交關係已重設為直接交戰。可關閉戰報後調遣中央軍應戰。</> }} actions={[{ label: '整軍應戰', onClick: () => dispatch({ type: 'DISMISS_RESTORATION_REBELLION_NOTIFICATION' }) }]} />
+          </div>
+        );
+      })()}
+      {/* 霸道／皇道終局結算 */}
+      {state.pendingVictoryNotification && (() => {
+        const notif = state.pendingVictoryNotification;
+        const isHuang = notif.path === 'huang';
+        return (
+          <div className={isStrategicLayout ? 'mobile-battle-report-card' : undefined} style={{
+            position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+            width: 430, background: 'rgba(20,15,8,0.98)', border: `2px solid ${isHuang ? '#e2bc58' : '#b98359'}`,
+            borderRadius: 10, padding: 20, zIndex: 245, backdropFilter: 'blur(12px)',
+            boxShadow: `0 0 48px ${isHuang ? 'rgba(226,188,88,.34)' : 'rgba(185,131,89,.30)'}`, fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+          }}>
+            <div style={{ textAlign: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 24, color: isHuang ? '#ffe39b' : '#f1c29b', fontWeight: 'bold', marginBottom: 8 }}>{notif.title}</div>
+              <div style={{ fontSize: 14, color: '#ead8bc', lineHeight: 1.8 }}>{notif.message}</div>
+            </div>
+            <MobileEventActions details={{ summary: '展開終局條件', content: <>{isHuang ? '皇道條件：所有其他政權均已滅亡。' : '霸道條件：我國為正式霸主，且所有仍在場政權皆為我國附庸。'}</> }} actions={[{ label: '記錄功業', onClick: () => dispatch({ type: 'DISMISS_VICTORY_NOTIFICATION' }) }]} />
           </div>
         );
       })()}

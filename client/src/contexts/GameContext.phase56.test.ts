@@ -23,7 +23,8 @@ describe('Phase 56：宗府、攻城與關隘修正', () => {
         ...state.factions,
         canglang: {
           ...faction,
-          rulerAge: 49,
+          rulerAge: 64,
+          rulerDeathAge: 65,
           royalFamily: {
             ...faction.royalFamily!,
             children: [{ id: heirId, name: '蕭昭華', gender: 'female', age: 18, attrs: ['儒'], isHeir: false }],
@@ -72,6 +73,115 @@ describe('Phase 56：宗府、攻城與關隘修正', () => {
     const confirmed = reducer(settled, { type: 'DISMISS_ROYAL_BIRTH_NOTIFICATION' });
     expect(confirmed.pendingRoyalBirthNotification).toBeUndefined();
     expect(confirmed.phase).toBe('playing');
+  });
+
+  it('君主四十歲後子嗣出生率減半、五十歲後固定為百分之五，且每位君主最多十二名子嗣', () => {
+    const state = startPlayerGame();
+    const faction = state.factions.xiao;
+    const fullFamily: GameState = {
+      ...state,
+      gameMonth: 12,
+      elapsedSeconds: GAME_CONSTANTS.TIME_PER_MONTH * 11,
+      factions: {
+        ...state.factions,
+        xiao: {
+          ...faction,
+          rulerAge: 50,
+          royalFamily: {
+            ...faction.royalFamily,
+            children: Array.from({ length: 12 }, (_, index) => ({ id: `child-${index}`, name: `蕭子${index}`, gender: 'male' as const, age: 1, attrs: ['兵'], isHeir: false })),
+          },
+        },
+      },
+    };
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const settled = reducer(fullFamily, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH });
+    expect(settled.factions.xiao.royalFamily.children).toHaveLength(12);
+    expect(settled.factions.xiao.rulerAge).toBe(51);
+  });
+
+  it('子嗣年滿十四歲會進入可任命閒置名單但不佔一般人才容量', () => {
+    const state = startPlayerGame();
+    const faction = state.factions.xiao;
+    const childId = 'royal-xiao-court-child';
+    const prepared: GameState = {
+      ...state,
+      gameMonth: 12,
+      elapsedSeconds: GAME_CONSTANTS.TIME_PER_MONTH * 11,
+      factions: {
+        ...state.factions,
+        xiao: {
+          ...faction,
+          rulerAge: 30,
+          royalFamily: { ...faction.royalFamily, children: [{ id: childId, name: '蕭承業', gender: 'male', age: 13, attrs: ['法'], isHeir: false }] },
+        },
+      },
+    };
+    const settled = reducer(prepared, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH });
+    const royalTalentId = `royal-child-xiao-${childId}`;
+    expect(settled.recruitedTalents[royalTalentId]).toMatchObject({ name: '蕭承業', age: 14, source: 'royal' });
+    expect(settled.courtTalents.xiao).toContainEqual(expect.objectContaining({ talentId: royalTalentId, role: 'idle' }));
+    expect((settled.courtTalents.xiao || []).filter((item) => item.talentId !== royalTalentId)).not.toHaveLength(0);
+  });
+
+  it('儲君即位後會移除原朝臣或將領職位，改為唯一君主身分', () => {
+    const state = startPlayerGame('canglang');
+    const faction = state.factions.canglang;
+    const heirId = 'royal-canglang-heir-office';
+    const prepared: GameState = {
+      ...state,
+      gameMonth: 12,
+      elapsedSeconds: GAME_CONSTANTS.TIME_PER_MONTH * 11,
+      factions: {
+        ...state.factions,
+        canglang: {
+          ...faction,
+          rulerAge: 64,
+          rulerDeathAge: 65,
+          royalFamily: { ...faction.royalFamily, children: [{ id: heirId, name: '蒼狼昭', gender: 'male', age: 18, attrs: ['兵'], isHeir: true }], heir: heirId },
+        },
+      },
+    };
+    const inherited = reducer(prepared, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH });
+    const royalTalentId = `royal-child-canglang-${heirId}`;
+    expect(inherited.factions.canglang.ruler).toBe('蒼狼昭');
+    expect(inherited.courtTalents.canglang.some((item) => item.talentId === royalTalentId)).toBe(false);
+    expect(inherited.recruitedTalents[royalTalentId]).toBeUndefined();
+  });
+
+  it('安柏熙以宗府子嗣身分即位時，會同步移除同名自帶人才的朝臣與軍職殘留', () => {
+    const state = startPlayerGame('an');
+    const faction = state.factions.an;
+    const heirId = 'royal-an-baixi';
+    const royalTalentId = `royal-child-an-${heirId}`;
+    const prepared: GameState = {
+      ...state,
+      gameYear: 1435,
+      gameMonth: 12,
+      factions: {
+        ...state.factions,
+        an: {
+          ...faction,
+          royalFamily: { ...faction.royalFamily, children: [{ id: heirId, name: '安柏熙', gender: 'male', age: 18, attrs: ['兵'], isHeir: true, talentId: royalTalentId }], heir: heirId },
+        },
+      },
+      recruitedTalents: {
+        ...state.recruitedTalents,
+        [royalTalentId]: { id: royalTalentId, name: '安柏熙', faction: 'an', attrs: ['兵'], age: 18, strategy: 3, source: 'royal' },
+      },
+      courtTalents: {
+        ...state.courtTalents,
+        an: [
+          { talentId: royalTalentId, role: 'minister', officeId: 'phase56-office', yearAppointed: 1435 },
+          { talentId: 't-an-bai-xi', role: 'general', yearAppointed: 1435 },
+        ],
+      },
+    };
+    const inherited = reducer(prepared, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH });
+
+    expect(inherited.factions.an.ruler).toBe('安柏熙');
+    expect(inherited.courtTalents.an.map((assignment) => assignment.talentId)).not.toContain(royalTalentId);
+    expect(inherited.courtTalents.an.map((assignment) => assignment.talentId)).not.toContain('t-an-bai-xi');
   });
 
   it('中央軍可駐守己方關隘並寫入關隘守軍資料', () => {

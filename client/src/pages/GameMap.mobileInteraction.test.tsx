@@ -77,6 +77,46 @@ describe('GameMap 行動戰略觸控流程', () => {
     expect(updatedCanvas.getAttribute('data-mobile-command-target')).toBe(targetCity.id);
   });
 
+  it('以 HTML 圖像容器載入城池、關隘與村落原始圖示，提供載入中、失敗重試並避免 SVG image 重新導向破圖', () => {
+    const state = initGameForFaction('xiao') as any;
+    gameContextMock.current = { state, dispatch: vi.fn() };
+
+    const { container } = render(<GameMap />);
+    const imageSources = Array.from(container.querySelectorAll('foreignObject img')).map((image) => image.getAttribute('src'));
+
+    expect(imageSources).toContain('/manus-storage/icon_capital_30187e87.png');
+    expect(imageSources).toContain('/manus-storage/icon_city_low_dae327a8.png');
+    expect(imageSources).toContain('/manus-storage/icon_pass_471bf4bb.png');
+    expect(imageSources).toContain('/manus-storage/icon_village_6f85d293.png');
+    expect(container.querySelectorAll('svg image').length).toBeGreaterThan(0); // 地圖遮罩仍可使用 SVG image。
+
+    for (const source of [
+      '/manus-storage/icon_city_low_dae327a8.png',
+      '/manus-storage/icon_pass_471bf4bb.png',
+      '/manus-storage/icon_village_6f85d293.png',
+    ]) {
+      const image = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.getAttribute('src') === source);
+      expect(image).toBeTruthy();
+      expect(image?.parentElement?.getAttribute('data-media-status')).toBe('loading');
+
+      fireEvent.load(image!);
+      expect(image?.parentElement?.getAttribute('data-media-status')).toBe('ready');
+
+      fireEvent.error(image!);
+      const retriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=1'));
+      expect(retriedImage).toBeTruthy();
+      fireEvent.error(retriedImage!);
+      expect(retriedImage?.parentElement?.getAttribute('data-media-status')).toBe('failed');
+
+      const retryButton = retriedImage?.parentElement?.querySelector('button') as HTMLButtonElement;
+      expect(retryButton?.textContent).toContain('重試');
+      fireEvent.click(retryButton!);
+      const manuallyRetriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=2'));
+      fireEvent.load(manuallyRetriedImage!);
+      expect(manuallyRetriedImage?.parentElement?.getAttribute('data-media-status')).toBe('ready');
+    }
+  });
+
   it.each([
     ['pendingSiegeNotification', '展開目標城防細節', '展開攻城', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-siege' })],
     ['pendingAmbushNotification', '展開突襲細節', '發起突襲', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-ambush' })],
@@ -94,6 +134,8 @@ describe('GameMap 行動戰略觸控流程', () => {
     ['pendingVassalCallToArmsNotification', '展開徵召細節', '徵召附庸', () => ({ hegemonId: 'xiao', attackerFactionId: 'an' })],
     ['pendingMinisterDeathNotification', '展開職位處理細節', '前往任命', () => ({ officeName: '太尉', talentName: '蕭策' })],
     ['pendingRoyalBirthNotification', '展開宗府細節', '確認喜訊', () => ({ factionId: 'xiao', childName: '蕭明', gender: 'male' })],
+    ['pendingRestorationRebellionNotification', '展開戰局細節', '整軍應戰', () => ({ factionId: 'an', factionName: '安氏丹陽', capitalName: '丹陽府', adjacentCityName: '東道城' })],
+    ['pendingVictoryNotification', '展開終局條件', '記錄功業', () => ({ path: 'ba', title: '霸道稱雄', message: '所有在場政權皆為我國附庸。' })],
   ] as const)('%s 戰報可由真實事件卡展開並收合細節', (notificationKey, summary, actionLabel, createNotification) => {
     const state = initGameForFaction('xiao') as any;
     const army = Object.values(state.armies).find((candidate: any) => candidate.factionId === 'xiao') as any;

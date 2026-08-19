@@ -52,3 +52,15 @@ export const gameSaves = mysqlTable("game_saves", {
 
 export type GameSave = typeof gameSaves.$inferSelect;
 export type InsertGameSave = typeof gameSaves.$inferInsert;
+
+// 帳號級風雲史錄收藏：一位玩家只有一份永久進度，與任一戰局存檔分離。
+export const playerCodexProgress = mysqlTable("player_codex_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  playerId: int("playerId").notNull().unique(),
+  codexData: mediumtext("codexData").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerCodexProgress = typeof playerCodexProgress.$inferSelect;
+export type InsertPlayerCodexProgress = typeof playerCodexProgress.$inferInsert;

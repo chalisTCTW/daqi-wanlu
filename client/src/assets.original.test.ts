@@ -7,6 +7,8 @@ const sources = [
   readFileSync(new URL('./pages/FactionSelect.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8'),
   readFileSync(new URL('./components/PrologueSequence.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./components/game/CharacterCodexPanel.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('./lib/characterCodex.ts', import.meta.url), 'utf8'),
   readFileSync(new URL('./index.css', import.meta.url), 'utf8'),
   readFileSync(new URL('../index.html', import.meta.url), 'utf8'),
   readFileSync(new URL('../../shared/gameData.ts', import.meta.url), 'utf8'),
@@ -37,6 +39,10 @@ const restoredAssets = [
   'prologue-scene-6-jiang-yi_b201deec.png',
   'prologue-scene-7-yin-zhen_9546a8a5.png',
   'edu-lishu_c73fd8be.ttf',
+  'jiangyi-character-01_4295c9ce.jpg',
+  'wei-ying-character-02_1f3e9e42.jpg',
+  'li-zhongge-character-03_c5921636.jpg',
+  'bai-jingyi-character-04_f93a9925.jpg',
 ];
 
 const staleAssetHashes = [
@@ -44,6 +50,13 @@ const staleAssetHashes = [
   '01027c15', '743b3c25', 'aa77ba61', 'e03e1d40', '8d48fc86', '12aa020b',
   'f6f327fb', 'd5d641c5', '57f5ee0e', '3c5ea7c6', 'e17e194d', '067cf15e',
   '247cc41c',
+];
+
+const codexPortraits = [
+  'jiangyi-character-01_4295c9ce.jpg',
+  'wei-ying-character-02_1f3e9e42.jpg',
+  'li-zhongge-character-03_c5921636.jpg',
+  'bai-jingyi-character-04_f93a9925.jpg',
 ];
 
 describe('原始遊戲資產回歸契約', () => {
@@ -73,5 +86,18 @@ describe('原始遊戲資產回歸契約', () => {
     expect(sources).toContain('tutorial-character_b1383674.png');
     expect(sources).not.toMatch(/\/manus-storage\/[^'"`]*portrait/i);
     expect(sources).not.toMatch(/\/manus-storage\/[^'"`]*(?:ruler|talent|avatar)/i);
+  });
+
+  it('風雲史錄四位人物均直接引用使用者提供的原始肖像，且不依賴外部圖片', () => {
+    codexPortraits.forEach((portrait) => expect(sources).toContain(`/manus-storage/${portrait}`));
+    expect(sources).not.toMatch(/https?:\/\/[^'"`\s]+\.(?:png|jpe?g|webp)/i);
+  });
+
+  it('城池、關隘與村落圖示透過 HTML 圖像容器載入，避免 SVG image 經儲存 CDN 重新導向後破圖', () => {
+    const gameMapSource = readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8');
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_pass_471bf4bb\.png/);
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_city_low_dae327a8\.png/);
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_village_6f85d293\.png/);
+    expect(gameMapSource).not.toMatch(/<image[^>]+(?:icon_pass|icon_city_|icon_village)/);
   });
 });

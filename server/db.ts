@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, players, gameSaves, type Player, type GameSave } from "../drizzle/schema";
+import { InsertUser, users, players, gameSaves, playerCodexProgress, type Player, type GameSave } from "../drizzle/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { ENV } from './_core/env';
 import crypto from 'crypto';
@@ -205,4 +205,103 @@ export async function deleteGameSave(id: number, playerId: number): Promise<bool
   if (!db) return false;
   await db.delete(gameSaves).where(and(eq(gameSaves.id, id), eq(gameSaves.playerId, playerId)));
   return true;
+}
+
+// ============ Account Codex Progress ============
+export type StoredCodexProgress = Record<string, {
+  unlockedAt: number;
+  stories: Record<string, { unlockedAt: number }>;
+  conditions?: Record<string, boolean>;
+}>;
+
+function normalizeCodexProgress(value: unknown): StoredCodexProgress {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: StoredCodexProgress = {};
+  for (const [entryId, rawProgress] of Object.entries(value as Record<string, any>)) {
+    if (!rawProgress || typeof rawProgress !== 'object' || !Number.isFinite(rawProgress.unlockedAt)) continue;
+    const stories: Record<string, { unlockedAt: number }> = {};
+    for (const [storyId, rawStory] of Object.entries(rawProgress.stories || {})) {
+      if (rawStory && typeof rawStory === 'object' && Number.isFinite((rawStory as any).unlockedAt)) {
+        stories[storyId] = { unlockedAt: (rawStory as any).unlockedAt };
+      }
+    }
+    const conditions = Object.fromEntries(Object.entries(rawProgress.conditions || {}).filter(([, completed]) => completed === true)) as Record<string, boolean>;
+    result[entryId] = { unlockedAt: rawProgress.unlockedAt, stories, ...(Object.keys(conditions).length ? { conditions } : {}) };
+  }
+  return result;
+}
+
+/** 聯集合併帳號與戰局進度；永遠保留最早解鎖時間，且不會將 true 條件或既有故事降回未解鎖。 */
+export function mergeCodexProgress(base: StoredCodexProgress, incoming: StoredCodexProgress): StoredCodexProgress {
+  const merged = normalizeCodexProgress(base);
+  for (const [entryId, incomingProgress] of Object.entries(normalizeCodexProgress(incoming))) {
+    const previous = merged[entryId];
+    if (!previous) {
+      merged[entryId] = incomingProgress;
+      continue;
+    }
+    const stories = { ...previous.stories };
+    for (const [storyId, incomingStory] of Object.entries(incomingProgress.stories)) {
+      const existingStory = stories[storyId];
+      stories[storyId] = existingStory
+        ? { unlockedAt: Math.min(existingStory.unlockedAt, incomingStory.unlockedAt) }
+        : incomingStory;
+    }
+    const conditions = { ...(previous.conditions || {}) };
+    for (const [conditionId, completed] of Object.entries(incomingProgress.conditions || {})) {
+      if (completed) conditions[conditionId] = true;
+    }
+    merged[entryId] = {
+      unlockedAt: Math.min(previous.unlockedAt, incomingProgress.unlockedAt),
+      stories,
+      ...(Object.keys(conditions).length ? { conditions } : {}),
+    };
+  }
+  return merged;
+}
+
+export async function getAccountCodexProgress(playerId: number): Promise<StoredCodexProgress> {
+  const db = await getDb();
+  if (!db) return {};
+  const rows = await db.select().from(playerCodexProgress).where(eq(playerCodexProgress.playerId, playerId)).limit(1);
+  let stored: StoredCodexProgress = {};
+  if (rows[0]) {
+    try {
+      stored = normalizeCodexProgress(JSON.parse(rows[0].codexData));
+    } catch {
+      stored = {};
+    }
+  }
+  const saves = await getPlayerSaves(playerId);
+  const backfilled = saves.reduce<StoredCodexProgress>((progress, save) => {
+    try {
+      return mergeCodexProgress(progress, JSON.parse(save.gameData)?.characterCodex || {});
+    } catch {
+      return progress;
+    }
+  }, stored);
+  if (JSON.stringify(backfilled) !== JSON.stringify(stored)) {
+    const serialized = JSON.stringify(backfilled);
+    if (rows[0]) {
+      await db.update(playerCodexProgress).set({ codexData: serialized }).where(eq(playerCodexProgress.playerId, playerId));
+    } else {
+      await db.insert(playerCodexProgress).values({ playerId, codexData: serialized });
+    }
+  }
+  return backfilled;
+}
+
+export async function mergeAccountCodexProgress(playerId: number, incoming: StoredCodexProgress): Promise<StoredCodexProgress> {
+  const db = await getDb();
+  if (!db) return normalizeCodexProgress(incoming);
+  const existing = await getAccountCodexProgress(playerId);
+  const merged = mergeCodexProgress(existing, incoming);
+  const serialized = JSON.stringify(merged);
+  const row = await db.select().from(playerCodexProgress).where(eq(playerCodexProgress.playerId, playerId)).limit(1);
+  if (row[0]) {
+    await db.update(playerCodexProgress).set({ codexData: serialized }).where(eq(playerCodexProgress.playerId, playerId));
+  } else {
+    await db.insert(playerCodexProgress).values({ playerId, codexData: serialized });
+  }
+  return merged;
 }

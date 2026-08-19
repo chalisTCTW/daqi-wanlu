@@ -84,8 +84,26 @@ describe('Phase 47 教學覆蓋層介面', () => {
     render(<TutorialOverlay />);
 
     expect(screen.getByText(/祁君 蕭雲霽｜發展城鎮・進入計府/)).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain('寡人指引');
-    expect(screen.getByRole('status').textContent).toContain('計府');
+    expect(screen.getByText(/寡人指引/).textContent).toContain('計府');
+  });
+
+  it('教學導師原圖慢載入與失敗時會顯示明確提示，並可重試載入', () => {
+    gameContextMock.current = {
+      state: buildTutorialOverlayState({ tutorialMode: 'guided', activeTutorial: 'development', tutorialProgress: { development: 0 } }),
+      dispatch: vi.fn(),
+    };
+    render(<TutorialOverlay />);
+
+    const mentorImage = screen.getByAltText('祁君 蕭雲霽') as HTMLImageElement;
+    expect(screen.getByText('載入導師…')).toBeTruthy();
+    fireEvent.error(mentorImage);
+    expect(screen.getByRole('button', { name: /導師圖片未載入/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /導師圖片未載入/ }));
+    expect((screen.getByAltText('祁君 蕭雲霽') as HTMLImageElement).src).toContain('retry=1');
+    fireEvent.load(screen.getByAltText('祁君 蕭雲霽'));
+    expect(screen.queryByText('載入導師…')).toBeNull();
+    expect(screen.queryByRole('button', { name: /導師圖片未載入/ })).toBeNull();
   });
 
   it('戰爭與霸主的情境提示優先顯示，並可由確認關閉', () => {

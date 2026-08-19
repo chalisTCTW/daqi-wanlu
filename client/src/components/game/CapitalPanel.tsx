@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useGame, getFactionTalentCount, GUEST_OFFICER_ID, MAX_GUEST_OFFICER_SLOTS, type ArmyState, type AcademyVisitor } from '../../contexts/GameContext';
-import { ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, GAME_CONSTANTS, getEraConfig, getEraTalents, generateTalentAbilities, POLICY_TREES, TALENT_CAPACITY, type OfficeDef, type PolicyDef } from '../../../../shared/gameData';
+import { ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, GAME_CONSTANTS, getEraConfig, getEraTalents, getTalentDisplayAge, generateTalentAbilities, POLICY_TREES, TALENT_CAPACITY, type OfficeDef, type PolicyDef } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
 
 export const CAPITAL_PANEL_GROUP_LABELS = ['朝堂', '政策律令', '內閣'] as const;
@@ -196,7 +196,9 @@ function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: bo
   const [expandedNationId, setExpandedNationId] = useState<string | null>(null);
   const hegemonId = state.hegemonyState?.hegemonId;
   const rankLeaderId = state.hegemonyState?.rankLeaderId;
-  const nations = Object.values(state.factions).sort((a, b) => (b.nationalPower || 0) - (a.nationalPower || 0) || a.name.localeCompare(b.name, 'zh-Hant'));
+  const nations = Object.values(state.factions)
+    .filter((nation) => nation.cities.length > 0 && Boolean(nation.capital) && !state.defeatedFactions?.[nation.id])
+    .sort((a, b) => (b.nationalPower || 0) - (a.nationalPower || 0) || a.name.localeCompare(b.name, 'zh-Hant'));
   const isPlayerHegemon = hegemonId === factionId;
   const canProclaimHegemony = rankLeaderId === factionId && !isPlayerHegemon;
   const statusFor = (nationId: string) => {
@@ -305,13 +307,14 @@ function TalentAbilityBars({ talent }: { talent: any }) {
   );
 }
 
-function TalentProfile({ talent, fallbackName, mobile = false }: { talent: any; fallbackName: string; mobile?: boolean }) {
+function TalentProfile({ talent, fallbackName, gameYear, mobile = false }: { talent: any; fallbackName: string; gameYear: number; mobile?: boolean }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const displayAge = getTalentDisplayAge(talent, gameYear);
   return (
     <div style={{ minWidth: 0, paddingRight: 10 }}>
       <div style={{ color: '#e8d5b7', fontSize: 13, fontWeight: 'bold' }}>
         {talent?.name || fallbackName}
-        {talent?.age ? <small style={{ color: '#aaa', fontWeight: 'normal', marginLeft: 6 }}>{talent.age}歲</small> : null}
+        {displayAge ? <small style={{ color: '#aaa', fontWeight: 'normal', marginLeft: 6 }}>{displayAge}歲</small> : null}
       </div>
       {talent && <div style={{ color: '#9a8f9d', fontSize: 11, marginTop: 3 }}>
         <span style={{ color: '#c9b47a' }}>能力</span> {talent.attrs?.join('·') || '未詳'}
@@ -434,7 +437,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
           {officeAssignments.map(assignment => {
             const talent = getTalent(assignment.talentId) as any;
             return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
+              <TalentProfile talent={talent} fallbackName={assignment.talentId} gameYear={state.gameYear} mobile={mobile} />
               <button onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'minister' })} style={{ ...actionButtonStyle, flexShrink: 0 }}>卸任</button>
             </div>;
           })}
@@ -454,7 +457,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
         {idleAssignments.map(assignment => {
           const talent = getTalent(assignment.talentId) as any;
           return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
+            <TalentProfile talent={talent} fallbackName={assignment.talentId} gameYear={state.gameYear} mobile={mobile} />
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {!generalAssignments.some(general => general.talentId === assignment.talentId) && <button onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={actionButtonStyle}>任將領</button>}
               {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }); } else dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId }); }} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
@@ -469,7 +472,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
         {generalAssignments.map(assignment => {
           const talent = getTalent(assignment.talentId) as any;
           return <div key={assignment.talentId} style={{ ...personStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <TalentProfile talent={talent} fallbackName={assignment.talentId} mobile={mobile} />
+            <TalentProfile talent={talent} fallbackName={assignment.talentId} gameYear={state.gameYear} mobile={mobile} />
             <button onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={{ ...actionButtonStyle, flexShrink: 0 }}>卸將領</button>
           </div>;
         })}

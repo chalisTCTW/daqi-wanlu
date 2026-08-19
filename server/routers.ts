@@ -12,6 +12,8 @@ import {
   getGameSaveById,
   deleteGameSave,
   deleteOldAutoSaves,
+  getAccountCodexProgress,
+  mergeAccountCodexProgress,
 } from "./db";
 import {
   PLAYER_REMEMBER_ME_MS,
@@ -86,6 +88,28 @@ export const appRouter = router({
       ctx.res.clearCookie(PLAYER_SESSION_COOKIE, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+  }),
+
+  codex: router({
+    get: publicProcedure.query(async ({ ctx }) => {
+      const playerId = readPlayerSessionToken(ctx.req.cookies?.[PLAYER_SESSION_COOKIE]);
+      if (!playerId) return { progress: {} };
+      return { progress: await getAccountCodexProgress(playerId) };
+    }),
+
+    sync: publicProcedure
+      .input(z.object({
+        progress: z.record(z.string(), z.object({
+          unlockedAt: z.number().finite(),
+          stories: z.record(z.string(), z.object({ unlockedAt: z.number().finite() })),
+          conditions: z.record(z.string(), z.boolean()).optional(),
+        })),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const playerId = readPlayerSessionToken(ctx.req.cookies?.[PLAYER_SESSION_COOKIE]);
+        if (!playerId) throw new Error("未登入");
+        return { progress: await mergeAccountCodexProgress(playerId, input.progress) };
+      }),
   }),
 
   // 遊戲存檔

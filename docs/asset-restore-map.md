@@ -24,6 +24,10 @@
 | 劇情場景 6 | ZIP | `prologue-scene-6-jiang-yi.png` | 圖片／PNG RGB／2560 × 1440 | 劇情序幕：江邑 | 舊 `prologue-scene-6-jiang-yi_*` | `prologue-scene-6-jiang-yi_b201deec.png` | 已恢復 |
 | 劇情場景 7 | ZIP | `prologue-scene-7-yin-zhen.png` | 圖片／PNG RGB／2560 × 1440 | 劇情序幕：殷震 | 舊 `prologue-scene-7-yin-zhen_*` | `prologue-scene-7-yin-zhen_9546a8a5.png` | 已恢復 |
 | 原始古風字型 | 使用者單獨提供 | `edu-lishu.ttf` | 字型／TrueType／15 tables | 首頁與遊戲介面 EduLishu 字型 | 舊 EduLishu 儲存檔 | `edu-lishu_c73fd8be.ttf` | 已恢復 |
+| 江逸人物肖像 | 使用者單獨提供 | `01-人物-江逸.jpg` | 圖片／JPEG | 風雲史錄江逸卡牌 | 無 | `jiangyi-character-01_4295c9ce.jpg` | 已恢復 |
+| 魏英人物肖像 | 使用者單獨提供 | `02-人物-魏英.jpg` | 圖片／JPEG | 風雲史錄魏英卡牌 | 無 | `wei-ying-character-02_1f3e9e42.jpg` | 已恢復 |
+| 李重葛人物肖像 | 使用者單獨提供 | `03-人物-李重葛.jpg` | 圖片／JPEG | 風雲史錄李重葛卡牌 | 無 | `li-zhongge-character-03_c5921636.jpg` | 已恢復 |
+| 白靜伊人物肖像 | 使用者單獨提供 | `04-人物-白靜伊.jpg` | 圖片／JPEG | 風雲史錄白靜伊卡牌 | 無 | `bai-jingyi-character-04_f93a9925.jpg` | 已恢復 |
 
 ## 來源稽核
 

@@ -888,8 +888,15 @@ export default function GameMap() {
                 >
                   {/* 陣營顏色底色 (縮小75%) */}
                   <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
-                  {/* 關隘圖示 PNG (縮小75%) */}
-                  <image href="/manus-storage/icon_pass_471bf4bb.png" x={-2.25} y={-2.25} width={4.5} height={4.5} preserveAspectRatio="xMidYMid meet" />
+                  {/* 關隘圖示使用 HTML img：正式站媒體會重新導向至儲存 CDN，避免 SVG image 在該鏈路下破圖。 */}
+                  <foreignObject x={-2.25} y={-2.25} width={4.5} height={4.5}>
+                    <img
+                      src="/manus-storage/icon_pass_471bf4bb.png"
+                      alt=""
+                      draggable={false}
+                      style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
+                    />
+                  </foreignObject>
                   {/* 金色裝飾邊框 (縮小75%) */}
                   <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
                   {/* 關隘名稱 */}
@@ -960,16 +967,19 @@ export default function GameMap() {
                   </defs>
                   {/* 陣營顏色底色 */}
                   <rect x={3} y={3} width={34} height={38} rx={5} fill={desaturateColor(color, 0.85)} />
-                  {/* 城池圖示 PNG - 根據等級和首都使用不同圖示 */}
-                  <image
-                    href={city.isCapital
-                      ? "/manus-storage/icon_capital_30187e87.png"
-                      : city.level >= 6
-                        ? "/manus-storage/icon_city_high_d205ffe3.png"
-                        : "/manus-storage/icon_city_low_dae327a8.png"}
-                    x={2} y={0} width={36} height={40}
-                    preserveAspectRatio="xMidYMid meet"
-                  />
+                  {/* 城池圖示使用 HTML img：保留原始 PNG，並避免 SVG image 經儲存 CDN 重新導向時破圖。 */}
+                  <foreignObject x={2} y={0} width={36} height={40}>
+                    <img
+                      src={city.isCapital
+                        ? "/manus-storage/icon_capital_30187e87.png"
+                        : city.level >= 6
+                          ? "/manus-storage/icon_city_high_d205ffe3.png"
+                          : "/manus-storage/icon_city_low_dae327a8.png"}
+                      alt=""
+                      draggable={false}
+                      style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
+                    />
+                  </foreignObject>
                   {/* 首都額外裝飾 */}
                   {city.isCapital && (
                     <>
@@ -1481,8 +1491,15 @@ export default function GameMap() {
                 }}
               >
                 <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
-                  {/* 茅草屋 PNG 圖示 */}
-                  <image href="/manus-storage/icon_village_6f85d293.png" x={2} y={0} width={28} height={26} preserveAspectRatio="xMidYMid meet" opacity={0.85} />
+                  {/* 茅草屋圖示改用 HTML img，與城池／關隘共用可靠的 CDN 載入方式。 */}
+                  <foreignObject x={2} y={0} width={28} height={26} opacity={0.85}>
+                    <img
+                      src="/manus-storage/icon_village_6f85d293.png"
+                      alt=""
+                      draggable={false}
+                      style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
+                    />
+                  </foreignObject>
                   {/* 旗幟（若被佔領） */}
                   {village.ownerFactionId && (
                     <>

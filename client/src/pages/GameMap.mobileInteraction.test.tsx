@@ -77,6 +77,20 @@ describe('GameMap 行動戰略觸控流程', () => {
     expect(updatedCanvas.getAttribute('data-mobile-command-target')).toBe(targetCity.id);
   });
 
+  it('以 HTML 圖像容器載入城池、關隘與村落原始圖示，避免 SVG image 重新導向破圖', () => {
+    const state = initGameForFaction('xiao') as any;
+    gameContextMock.current = { state, dispatch: vi.fn() };
+
+    const { container } = render(<GameMap />);
+    const imageSources = Array.from(container.querySelectorAll('foreignObject img')).map((image) => image.getAttribute('src'));
+
+    expect(imageSources).toContain('/manus-storage/icon_capital_30187e87.png');
+    expect(imageSources).toContain('/manus-storage/icon_city_low_dae327a8.png');
+    expect(imageSources).toContain('/manus-storage/icon_pass_471bf4bb.png');
+    expect(imageSources).toContain('/manus-storage/icon_village_6f85d293.png');
+    expect(container.querySelectorAll('svg image').length).toBeGreaterThan(0); // 地圖遮罩仍可使用 SVG image。
+  });
+
   it.each([
     ['pendingSiegeNotification', '展開目標城防細節', '展開攻城', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-siege' })],
     ['pendingAmbushNotification', '展開突襲細節', '發起突襲', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-ambush' })],

@@ -84,6 +84,12 @@
 
 最新全量驗證為 **40 個測試檔、319 項測試通過**；TypeScript 檢查與正式建置通過。Vitest 中兩筆 `HTMLMediaElement.play()` 的 jsdom 提示屬測試環境未實作音訊播放，並非瀏覽器端資產失效；資產 manifest 的 HTTP／MIME 稽核則已通過。
 
+## 正式站限流防護
+
+使用者回報 `Rate exceeded.` 時，開發網路紀錄顯示讀檔 API 仍回應 200，表示限流未造成存檔資料損毀或既有讀檔 API 失效。稽核腳本原本以 `Promise.all` 對 24 項媒體同時發出 `HEAD` 請求，會在短時間內集中經過 `/manus-storage/` 重新導向與 CDN；這是最可能的觸發來源。
+
+腳本現改為**逐項**檢查，預設每筆間隔 750 毫秒；可透過 `ASSET_VERIFY_INTERVAL_MS` 調整。低密度模式已在開發端完成 24／24 項 HTTP／MIME 驗證；之後的正式站稽核應沿用這個節奏，勿以平行重載或大量同時資產請求驗證。
+
 ## 修正後畫面驗證
 
 在 1280 × 720 的開發桌面戰略預覽中，地圖已同時顯示首都、一般城池、關隘與村落的原始圖示，不再出現使用者截圖中的破圖佔位。最新正式網域亦以 `ASSET_BASE_URL=https://dqm-game-cbkmy3rg.manus.space pnpm assets:verify` 驗證 24／24 項原始媒體為 HTTP 200。正式桌面與橫向手機的互動戰局畫面覆驗仍保留為發布後待辦。

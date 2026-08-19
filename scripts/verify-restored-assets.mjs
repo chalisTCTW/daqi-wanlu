@@ -10,8 +10,11 @@ if (!baseUrl) {
 const manifestUrl = new URL('../docs/restored-assets.manifest.json', import.meta.url);
 const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
 const root = baseUrl.replace(/\/$/, '');
+const intervalMs = Math.max(0, Number.parseInt(process.env.ASSET_VERIFY_INTERVAL_MS || '750', 10) || 750);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const results = await Promise.all(manifest.assets.map(async (asset) => {
+const results = [];
+for (const [index, asset] of manifest.assets.entries()) {
   const url = `${root}/manus-storage/${asset.storageFile}`;
   try {
     const response = await fetch(url, { method: 'HEAD', redirect: 'follow' });
@@ -19,7 +22,7 @@ const results = await Promise.all(manifest.assets.map(async (asset) => {
     const normalizedContentType = contentType.split(';')[0].trim().toLowerCase();
     const expectedContentType = asset.mediaType.toLowerCase();
     const mimeMatches = normalizedContentType === expectedContentType;
-    return {
+    results.push({
       file: asset.storageFile,
       status: response.status,
       contentType,
@@ -27,9 +30,9 @@ const results = await Promise.all(manifest.assets.map(async (asset) => {
       finalUrl: response.url,
       ok: response.ok && mimeMatches,
       url,
-    };
+    });
   } catch (error) {
-    return {
+    results.push({
       file: asset.storageFile,
       status: 'NETWORK_ERROR',
       contentType: 'NETWORK_ERROR',
@@ -38,9 +41,13 @@ const results = await Promise.all(manifest.assets.map(async (asset) => {
       ok: false,
       url,
       error: String(error),
-    };
+    });
   }
-}));
+
+  if (index < manifest.assets.length - 1 && intervalMs > 0) {
+    await sleep(intervalMs);
+  }
+}
 
 console.table(results.map(({ file, status, contentType, expectedContentType, finalUrl, ok }) => ({
   file,
@@ -60,4 +67,4 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
-console.log(`原始資產可用性檢查通過：${results.length}/${results.length} 項均為 HTTP 2xx，且 MIME 與 manifest 相符。`);
+console.log(`原始資產可用性檢查通過：${results.length}/${results.length} 項均為 HTTP 2xx，且 MIME 與 manifest 相符。檢查間隔：${intervalMs}ms。`);

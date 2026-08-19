@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POLICY_TREES } from '../../../shared/gameData';
-import { initGameForFaction, maybeUnlockJiangYiFirstWar, reducer, type GameState } from './GameContext';
+import { initGameForFaction, maybeUnlockJiangYiDaijingPeace, reducer, type GameState } from './GameContext';
 
 function createJiangYiState(): GameState {
   const state = initGameForFaction('xiao', 'tianming');
@@ -27,7 +27,7 @@ describe('風雲史錄：江逸', () => {
     });
   });
 
-  it('江逸以丞相身分主持第一項政策時解鎖相國初政，並產生可保存通知', () => {
+  it('江逸以丞相身分主持第一項政策時解鎖致君上，並產生可保存通知', () => {
     const state = createJiangYiState();
     const policy = POLICY_TREES.find((entry) => !entry.prerequisite);
     expect(policy).toBeDefined();
@@ -43,21 +43,24 @@ describe('風雲史錄：江逸', () => {
     expect(next.pendingCodexNotification).toMatchObject({
       entryId: 't-jiang-yi',
       storyId: 'jiang-yi-policy',
-      title: '江逸・相國初政',
+      title: '江逸・致君上',
     });
     expect(next.phase).toBe('paused');
   });
 
-  it('江逸統領軍隊發起首場攻城時解鎖統軍初戰，且不重複建立人物篇', () => {
+  it('只有江逸統兵、玩家首次戰勝安氏丹陽並觸發求和時解鎖大井川戰報', () => {
     const state = createJiangYiState();
     const army = Object.values(state.armies).find((candidate) => candidate.factionId === 'xiao')!;
     state.armies[army.id] = { ...army, troops: 1000, generalTalentId: 't-jiang-yi', stationedAt: state.factions.xiao.capital };
 
-    const next = maybeUnlockJiangYiFirstWar(state, state.armies[army.id], 'xiao');
-    expect(next.characterCodex?.['t-jiang-yi']?.stories['jiang-yi-first-war']).toEqual({ unlockedAt: expect.any(Number) });
-    expect(next.pendingCodexNotification).toMatchObject({ storyId: 'jiang-yi-first-war', title: '江逸・統軍初戰' });
+    const unrelated = maybeUnlockJiangYiDaijingPeace(state, state.armies[army.id], 'xiao', 'han', 1);
+    expect(unrelated.characterCodex?.['t-jiang-yi']?.stories['jiang-yi-first-war']).toBeUndefined();
 
-    const repeated = maybeUnlockJiangYiFirstWar(next, next.armies[army.id], 'xiao');
+    const next = maybeUnlockJiangYiDaijingPeace(state, state.armies[army.id], 'xiao', 'an', 1);
+    expect(next.characterCodex?.['t-jiang-yi']?.stories['jiang-yi-first-war']).toEqual({ unlockedAt: expect.any(Number) });
+    expect(next.pendingCodexNotification).toMatchObject({ storyId: 'jiang-yi-first-war', title: '江逸・大井川戰報' });
+
+    const repeated = maybeUnlockJiangYiDaijingPeace(next, next.armies[army.id], 'xiao', 'an', 1);
     expect(repeated.characterCodex?.['t-jiang-yi']?.stories).toEqual(next.characterCodex?.['t-jiang-yi']?.stories);
   });
 

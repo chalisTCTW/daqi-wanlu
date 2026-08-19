@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { JIANG_YI_CODEX } from '../../lib/characterCodex';
 import type { GameState } from '../../contexts/GameContext';
 
@@ -20,8 +21,11 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
   const entry = JIANG_YI_CODEX;
   const progress = state.characterCodex?.[entry.id];
   const unlocked = Boolean(progress?.unlockedAt);
+  const [selectedStoryId, setSelectedStoryId] = React.useState<string | null>(null);
+  const selectedStory = entry.stories.find((story) => story.id === selectedStoryId);
+  const selectedStoryUnlocked = Boolean(selectedStory && progress?.stories?.[selectedStory.id]);
 
-  return (
+  const dialog = (
     <div className="character-codex-overlay" role="dialog" aria-modal="true" aria-label="風雲史錄">
       <section className="character-codex-panel">
         <header className="character-codex-header">
@@ -80,13 +84,19 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
                     {entry.stories.map((story) => {
                       const storyUnlocked = Boolean(progress?.stories?.[story.id]);
                       return (
-                        <div className={`character-codex-story ${storyUnlocked ? 'is-unlocked' : ''}`} key={story.id}>
+                        <button
+                          type="button"
+                          className={`character-codex-story ${storyUnlocked ? 'is-unlocked' : ''}`}
+                          key={story.id}
+                          onClick={() => setSelectedStoryId(story.id)}
+                          aria-label={`${storyUnlocked ? '閱讀' : '查看解鎖條件'}人物篇：${story.label}`}
+                        >
                           <div>
-                            <strong>{storyUnlocked ? '已解鎖' : '未解鎖'}・{story.label}</strong>
-                            <p>{storyUnlocked ? story.statusText : `條件：${story.condition}`}</p>
+                            <strong>{storyUnlocked ? '已解鎖' : '待解鎖'}・{story.label}</strong>
+                            <p>{storyUnlocked ? '點擊閱讀史事箋' : story.statusText}</p>
                           </div>
                           <span aria-hidden="true">{storyUnlocked ? '閱' : '鎖'}</span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -102,6 +112,34 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
           </article>
         </div>
       </section>
+      {selectedStory && (
+        <div className="character-codex-story-dialog-backdrop" role="presentation" onClick={() => setSelectedStoryId(null)}>
+          <section className="character-codex-story-dialog" role="dialog" aria-modal="true" aria-label={`${selectedStory.label}人物篇`} onClick={(event) => event.stopPropagation()}>
+            <header>
+              <div>
+                <p>{selectedStoryUnlocked ? '已解鎖人物篇' : '人物篇待解鎖'}</p>
+                <h3>{selectedStory.label}</h3>
+              </div>
+              <button type="button" onClick={() => setSelectedStoryId(null)}>返回圖鑑</button>
+            </header>
+            {selectedStoryUnlocked ? (
+              <article className="character-codex-story-content">
+                {selectedStory.content.split('\n').map((paragraph, index) => paragraph ? <p key={`${selectedStory.id}-${index}`}>{paragraph}</p> : <div key={`${selectedStory.id}-${index}`} className="character-codex-story-break" />)}
+              </article>
+            ) : (
+              <div className="character-codex-story-requirement">
+                <span>鎖</span>
+                <h4>尚待解鎖</h4>
+                <p>解鎖條件：{selectedStory.condition}</p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
+
+  // 地圖容器在縮放時會建立 fixed positioning containing block。
+  // 將詳情傳送至 document.body，才能與都城同樣以真正的瀏覽器視窗置中。
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }

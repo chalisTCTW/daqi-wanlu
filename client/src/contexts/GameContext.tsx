@@ -4543,8 +4543,18 @@ function processBattleTick(
             oldFactionId,
             `${newState.factions[newFactionId]?.name || '攻方'}攻破${newState.factions[oldFactionId]?.name || '守方'}首都${targetCity.name}；此為雙方首次戰爭，守方求和，首都不易手。`,
           );
-          newState.factions = capitalPeace.factions;
-          newState.logs = capitalPeace.logs;
+          const codexPeace = maybeUnlockJiangYiDaijingPeace(
+            capitalPeace,
+            battle.armyId ? newState.armies[battle.armyId] : undefined,
+            newFactionId,
+            oldFactionId,
+            warNumber,
+          );
+          newState.factions = codexPeace.factions;
+          newState.logs = codexPeace.logs;
+          newState.characterCodex = codexPeace.characterCodex;
+          newState.pendingCodexNotification = codexPeace.pendingCodexNotification;
+          newState.phase = codexPeace.phase;
           return;
         }
         newState.cities[battle.targetNodeId] = {
@@ -5702,7 +5712,7 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     status: finalPath.length > 1 ? 'marching' : 'attacking',
   };
 
-  return maybeUnlockJiangYiFirstWar({
+  return {
     ...state,
     factions: {
       ...state.factions,
@@ -5722,11 +5732,20 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
       time: Date.now(),
       type: 'war',
     }],
-  }, army, state.playerFactionId);
+  };
 }
 
-export function maybeUnlockJiangYiFirstWar(state: GameState, army: ArmyState, playerFactionId: string | null): GameState {
-  return army.generalTalentId === 't-jiang-yi' && army.factionId === playerFactionId
+export function maybeUnlockJiangYiDaijingPeace(
+  state: GameState,
+  army: ArmyState | undefined,
+  victorFactionId: string,
+  defeatedFactionId: string,
+  warNumber: number,
+): GameState {
+  return victorFactionId === state.playerFactionId
+    && defeatedFactionId === 'an'
+    && warNumber === 1
+    && army?.generalTalentId === 't-jiang-yi'
     ? unlockJiangYiCodexStory(state, 'jiang-yi-first-war')
     : state;
 }
@@ -5736,8 +5755,8 @@ function unlockJiangYiCodexStory(state: GameState, storyId: 'jiang-yi-policy' | 
   const progress = state.characterCodex?.[entryId];
   if (!progress?.unlockedAt || progress.stories?.[storyId]) return state;
   const story = storyId === 'jiang-yi-policy'
-    ? { title: '江逸・相國初政', message: '江逸以丞相之位主持首項政策，人物篇「相國初政」已解鎖。' }
-    : { title: '江逸・統軍初戰', message: '江逸首次統兵出戰，人物篇「統軍初戰」已解鎖。' };
+    ? { title: '江逸・致君上', message: '江逸以丞相之位主持首項政策，人物篇「致君上」已解鎖。' }
+    : { title: '江逸・大井川戰報', message: '江逸統兵擊潰安氏丹陽並迫使其求和，人物篇「大井川戰報」已解鎖。' };
   return {
     ...state,
     phase: 'paused',

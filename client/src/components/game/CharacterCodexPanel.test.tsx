@@ -63,6 +63,85 @@ describe('風雲史錄江逸面板', () => {
     expect(screen.getByText(/江丞相沒受傷吧/)).toBeTruthy();
   });
 
+  it('安氏丹陽預設呈現魏英原始肖像、待解鎖條件與兩篇正式人物篇', () => {
+    const state = initGameForFaction('an', 'tianming');
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: '魏英' })).toBeTruthy();
+    expect(screen.getAllByAltText('魏英原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/wei-ying-character-02_1f3e9e42.jpg')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：朝會記事' }));
+    expect(screen.getByText('解鎖條件：任命魏英為任一朝臣，並由他主持任一項政策。')).toBeTruthy();
+  });
+
+  it('魏英兩篇人物篇解鎖後可閱讀正式全文並重看', () => {
+    const state = initGameForFaction('an', 'tianming');
+    state.characterCodex = {
+      't-wei-ying': {
+        unlockedAt: 100,
+        stories: {
+          'wei-ying-court-record': { unlockedAt: 200 },
+          'wei-ying-wind-sickness': { unlockedAt: 300 },
+        },
+      },
+    };
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：朝會記事' }));
+    expect(screen.getByText(/得見少國主之雄心/)).toBeTruthy();
+    expect(screen.getByText(/五月初三 魏英/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回圖鑑' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：風疾' }));
+    expect(screen.getByText(/魏英上將軍病了/)).toBeTruthy();
+    expect(screen.getByText(/寡人需要見他/)).toBeTruthy();
+  });
+
+  it('可從蕭氏大祁圖鑑切換至李重葛，顯示原始肖像與法家人物篇條件', () => {
+    const state = initGameForFaction('xiao', 'tianming');
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '查看人物圖鑑：李重葛，已收錄' }));
+    expect(screen.getByRole('heading', { name: '李重葛' })).toBeTruthy();
+    expect(screen.getAllByAltText('李重葛原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/li-zhongge-character-03_c5921636.jpg')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：破廟' }));
+    expect(screen.getByText('解鎖條件：任命李重葛為司丞，且完成玩家的第一項法家政策。')).toBeTruthy();
+  });
+
+  it('由李重葛解鎖通知開啟圖鑑時，直接呈現李重葛人物卡', () => {
+    const state = initGameForFaction('xiao', 'tianming');
+    state.pendingCodexNotification = {
+      entryId: 't-li-zhong-ge',
+      title: '風雲史錄・李重葛',
+      message: '已收錄李重葛的基本生平、卡牌與人物篇解鎖條件。',
+    };
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: '李重葛' })).toBeTruthy();
+  });
+
+  it('李重葛兩篇人物篇解鎖後可閱讀使用者指定的正式全文並重看', () => {
+    const state = initGameForFaction('xiao', 'tianming');
+    state.characterCodex = {
+      't-li-zhong-ge': {
+        unlockedAt: 100,
+        stories: {
+          'li-zhongge-ruined-temple': { unlockedAt: 200 },
+          'li-zhongge-resist-fields': { unlockedAt: 300 },
+        },
+      },
+    };
+    render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：破廟' }));
+    expect(screen.getByText(/大雨滂沱，倉見城外一座破敗的土地廟裡/)).toBeTruthy();
+    expect(screen.getByText(/無規矩則無秩序/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回圖鑑' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '閱讀人物篇：抗田' }));
+    expect(screen.getByText(/樺山郡送來的卷宗/)).toBeTruthy();
+    expect(screen.getByText(/大祁何以萬年/)).toBeTruthy();
+  });
+
   it('將詳情覆蓋層掛到文件根節點，避免地圖縮放容器裁切', () => {
     const host = document.createElement('div');
     document.body.append(host);

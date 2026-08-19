@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { JIANG_YI_CODEX } from '../../lib/characterCodex';
+import { CHARACTER_CODEX_ENTRIES, getCodexEntry, type CharacterCodexEntry } from '../../lib/characterCodex';
 import type { GameState } from '../../contexts/GameContext';
 
 interface CharacterCodexPanelProps {
@@ -8,7 +8,7 @@ interface CharacterCodexPanelProps {
   onClose: () => void;
 }
 
-const abilityLabels: Array<[keyof typeof JIANG_YI_CODEX.abilities, string]> = [
+const abilityLabels: Array<[keyof CharacterCodexEntry['abilities'], string]> = [
   ['farming', '農'],
   ['governance', '政'],
   ['military', '軍'],
@@ -18,12 +18,26 @@ const abilityLabels: Array<[keyof typeof JIANG_YI_CODEX.abilities, string]> = [
 ];
 
 export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps) {
-  const entry = JIANG_YI_CODEX;
+  const notifiedEntryId = state.pendingCodexNotification?.entryId;
+  const initialEntryId = (notifiedEntryId && state.characterCodex?.[notifiedEntryId]?.unlockedAt
+    ? notifiedEntryId
+    : CHARACTER_CODEX_ENTRIES.find((candidate) => state.characterCodex?.[candidate.id]?.unlockedAt)?.id)
+    || CHARACTER_CODEX_ENTRIES[0]?.id;
+  const [selectedEntryId, setSelectedEntryId] = React.useState(initialEntryId);
+  const entry = getCodexEntry(selectedEntryId) || CHARACTER_CODEX_ENTRIES[0];
   const progress = state.characterCodex?.[entry.id];
   const unlocked = Boolean(progress?.unlockedAt);
   const [selectedStoryId, setSelectedStoryId] = React.useState<string | null>(null);
   const selectedStory = entry.stories.find((story) => story.id === selectedStoryId);
   const selectedStoryUnlocked = Boolean(selectedStory && progress?.stories?.[selectedStory.id]);
+
+  React.useEffect(() => {
+    const currentEntry = getCodexEntry(selectedEntryId);
+    if (!currentEntry) {
+      setSelectedEntryId(initialEntryId);
+      setSelectedStoryId(null);
+    }
+  }, [initialEntryId, selectedEntryId]);
 
   const dialog = (
     <div className="character-codex-overlay" role="dialog" aria-modal="true" aria-label="風雲史錄">
@@ -37,22 +51,34 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
         </header>
 
         <div className="character-codex-body">
-          <aside className="character-codex-list" aria-label="已收錄人物">
-            <div className={`character-codex-list-card ${unlocked ? 'is-unlocked' : ''}`}>
-              <img src={entry.portraitUrl} alt="江逸原始角色肖像" />
-              <div>
-                <strong>{entry.name}</strong>
-                <span>{unlocked ? '已收錄' : '尚未收錄'}</span>
-              </div>
-            </div>
-            <p className="character-codex-list-hint">首版僅開放已遇見的固定人物。</p>
+          <aside className="character-codex-list" aria-label="人物圖鑑列表">
+            {CHARACTER_CODEX_ENTRIES.map((candidate) => {
+              const candidateUnlocked = Boolean(state.characterCodex?.[candidate.id]?.unlockedAt);
+              const selected = candidate.id === entry.id;
+              return (
+                <button
+                  type="button"
+                  key={candidate.id}
+                  className={`character-codex-list-card ${candidateUnlocked ? 'is-unlocked' : ''} ${selected ? 'is-selected' : ''}`}
+                  onClick={() => { setSelectedEntryId(candidate.id); setSelectedStoryId(null); }}
+                  aria-label={`查看人物圖鑑：${candidate.name}${candidateUnlocked ? '，已收錄' : '，尚未收錄'}`}
+                >
+                  <img src={candidate.portraitUrl} alt={`${candidate.name}原始角色肖像`} />
+                  <div>
+                    <strong>{candidate.name}</strong>
+                    <span>{candidateUnlocked ? '已收錄' : '尚未收錄'}</span>
+                  </div>
+                </button>
+              );
+            })}
+            <p className="character-codex-list-hint">擁有固定人物後，即可收錄其史傳與人物篇條件。</p>
           </aside>
 
           <article className="character-codex-detail">
             {unlocked ? (
               <>
                 <div className="character-codex-hero">
-                  <img src={entry.portraitUrl} alt="江逸原始角色肖像" />
+                  <img src={entry.portraitUrl} alt={`${entry.name}原始角色肖像`} />
                   <div className="character-codex-identity">
                     <p>{entry.factionName}</p>
                     <h3>{entry.name}</h3>

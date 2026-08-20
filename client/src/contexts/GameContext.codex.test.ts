@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_CONSTANTS, POLICY_TREES } from '../../../shared/gameData';
+import { GAME_CONSTANTS, POLICY_TREES, getEraTalents } from '../../../shared/gameData';
 import { initGameForFaction, maybeUnlockJiangYiDaijingPeace, mergeCharacterCodexProgress, reducer, type GameState } from './GameContext';
 
 function createJiangYiState(): GameState {
@@ -337,5 +337,39 @@ describe('風雲史錄：江逸', () => {
       'jiang-yi-first-war': { unlockedAt: 300 },
     });
     expect(loaded.characterCodex?.['t-wei-ying']).toEqual({ unlockedAt: 400, stories: {} });
+  });
+
+  it('人物篇全數完成後永久覺醒靈蘊，並在每份存檔只可召喚一次且完整繼承來源能力', () => {
+    const accountState = initGameForFaction('xiao', 'tianming');
+    accountState.characterCodex = {
+      ...(accountState.characterCodex || {}),
+      't-jiang-yi': {
+        unlockedAt: 100,
+        stories: {
+          'jiang-yi-policy': { unlockedAt: 200 },
+          'jiang-yi-first-war': { unlockedAt: 300 },
+        },
+      },
+    };
+    accountState.pendingCodexNotification = undefined;
+    accountState.pendingCodexNotifications = [];
+
+    const awakened = reducer(accountState, { type: 'DISMISS_CODEX_NOTIFICATION' });
+    expect(awakened.characterCodex?.['t-jiang-yi']?.spiritUnlockedAt).toEqual(expect.any(Number));
+    expect(awakened.pendingCodexNotification).toMatchObject({ title: '靈蘊覺醒・管仲' });
+
+    const summoned = reducer(awakened, { type: 'SUMMON_CODEX_SPIRIT', entryId: 't-jiang-yi' });
+    const guanZhong = summoned.recruitedTalents['spirit-guan-zhong'];
+    expect(guanZhong).toMatchObject({ name: '管仲', source: 'spirit', age: 0, strategy: 5 });
+    expect(guanZhong.abilities).toEqual(getEraTalents('tianming').find((talent) => talent.id === 't-jiang-yi')?.abilities);
+    expect(summoned.summonedSpirits?.['t-jiang-yi']).toMatchObject({ talentId: 'spirit-guan-zhong' });
+    expect(summoned.courtTalents.xiao.filter((assignment) => assignment.talentId === 'spirit-guan-zhong' && assignment.role === 'idle')).toHaveLength(1);
+
+    const repeated = reducer(summoned, { type: 'SUMMON_CODEX_SPIRIT', entryId: 't-jiang-yi' });
+    expect(Object.keys(repeated.recruitedTalents).filter((id) => id === 'spirit-guan-zhong')).toHaveLength(1);
+
+    const otherFactionNewGame = reducer(awakened, { type: 'START_GAME', factionId: 'an', era: 'tianming' });
+    expect(otherFactionNewGame.characterCodex?.['t-jiang-yi']?.spiritUnlockedAt).toEqual(expect.any(Number));
+    expect(otherFactionNewGame.summonedSpirits?.['t-jiang-yi']).toBeUndefined();
   });
 });

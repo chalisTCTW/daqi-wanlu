@@ -2,6 +2,7 @@ import React, { createContext, useContext, useReducer, useRef, useEffect, useCal
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
 import { trpc } from '../lib/trpc';
+import { getCodexEntry } from '../lib/characterCodex';
 
 export const PEACE_TRUCE_MONTHS = 12;
 export const PEACE_TRUCE_DURATION_MS = PEACE_TRUCE_MONTHS * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
@@ -216,6 +217,8 @@ export interface CharacterCodexProgress {
   stories: Record<string, { unlockedAt: number }>;
   /** 人物篇需跨多個完成事件判定時，保存不影響既有規則的圖鑑見聞進度。 */
   conditions?: Record<string, boolean>;
+  /** 角色所有人物篇完成後取得的帳號級靈蘊獎勵時間；用於防止跨存檔重複通知。 */
+  spiritUnlockedAt?: number;
 }
 
 export type AccountCodexProgress = Record<string, CharacterCodexProgress>;
@@ -230,6 +233,7 @@ export function mergeCharacterCodexProgress(base: AccountCodexProgress = {}, inc
         unlockedAt: incomingProgress.unlockedAt,
         stories: { ...incomingProgress.stories },
         ...(incomingProgress.conditions ? { conditions: { ...incomingProgress.conditions } } : {}),
+        ...(incomingProgress.spiritUnlockedAt ? { spiritUnlockedAt: incomingProgress.spiritUnlockedAt } : {}),
       };
       continue;
     }
@@ -248,6 +252,9 @@ export function mergeCharacterCodexProgress(base: AccountCodexProgress = {}, inc
       unlockedAt: Math.min(current.unlockedAt, incomingProgress.unlockedAt),
       stories,
       ...(Object.keys(conditions).length ? { conditions } : {}),
+      ...(current.spiritUnlockedAt || incomingProgress.spiritUnlockedAt
+        ? { spiritUnlockedAt: Math.min(current.spiritUnlockedAt || Infinity, incomingProgress.spiritUnlockedAt || Infinity) }
+        : {}),
     };
   }
   return merged;
@@ -283,8 +290,8 @@ export interface RecruitedTalent {
   strategy: number;
   biography?: string;
   abilities: TalentAbilities;
-  /** 宗府成年子嗣可任用但不佔一般人才容量，亦不可被禮賢館驅逐。 */
-  source?: 'royal';
+  /** 宗府成年子嗣與靈蘊可任用但不佔一般人才容量，亦不可被禮賢館驅逐。 */
+  source?: 'royal' | 'spirit';
 }
 
 // 軍隊編制狀態
@@ -503,6 +510,8 @@ export interface GameState {
   rebelFactions: Record<string, { id: string; name: string; color: string; cities: string[]; capital: string; food: number; troops: number; isAI: boolean; isPlayer: boolean; allies: string[]; atWarWith: string[]; difficulty: number; ruler: string; relations: Record<string, number> }>;  // 叛軍國家
   /** 本局遇見與行動所解鎖的風雲史錄角色及人物篇。 */
   characterCodex?: Record<string, CharacterCodexProgress>;
+  /** 每份存檔對每個風雲史錄角色的靈蘊只能召喚一次，召喚後即使卸任亦不可重複。 */
+  summonedSpirits?: Record<string, { summonedAt: number; talentId: string }>;
   /** 圖鑑解鎖提示；與既有阻塞事件檢查點一起持久化。 */
   pendingCodexNotification?: CodexNotification;
   /** 多位人物同時收錄或連續解鎖時，依序呈現後續圖鑑提示。 */
@@ -516,10 +525,10 @@ export interface GameState {
 export function getFactionTalentCount(state: Pick<GameState, 'courtTalents' | 'recruitedTalents'>, factionId: string): number {
   const talentIds = new Set<string>();
   for (const assignment of state.courtTalents?.[factionId] || []) {
-    if (state.recruitedTalents?.[assignment.talentId]?.source !== 'royal') talentIds.add(assignment.talentId);
+    if (!['royal', 'spirit'].includes(state.recruitedTalents?.[assignment.talentId]?.source || '')) talentIds.add(assignment.talentId);
   }
   for (const talent of Object.values(state.recruitedTalents || {})) {
-    if (talent.faction === factionId && talent.source !== 'royal') talentIds.add(talent.id);
+    if (talent.faction === factionId && !['royal', 'spirit'].includes(talent.source || '')) talentIds.add(talent.id);
   }
   return talentIds.size;
 }
@@ -623,6 +632,7 @@ function createInitialState(): GameState {
     talentAssignments: {},
     rebelFactions: {},
     characterCodex: {},
+    summonedSpirits: {},
     hegemonyState: { hegemonId: null },
   };
 }
@@ -1030,6 +1040,7 @@ export type GameAction =
   // 存檔/讀檔
   | { type: 'SET_PLAYER'; nickname: string }
   | { type: 'MERGE_ACCOUNT_CODEX'; progress: AccountCodexProgress }
+  | { type: 'SUMMON_CODEX_SPIRIT'; entryId: string }
   | { type: 'SET_ERA'; era: string }
   | { type: 'LOAD_GAME'; savedState: GameState }
   | { type: 'RETURN_TO_MENU' }
@@ -1273,6 +1284,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     pendingRestorationRebellionNotification: savedState.pendingRestorationRebellionNotification,
     pendingVictoryNotification: savedState.pendingVictoryNotification,
     characterCodex,
+    summonedSpirits: savedState.summonedSpirits || {},
     pendingCodexNotification: savedState.pendingCodexNotification,
     pendingCodexNotifications: savedState.pendingCodexNotifications || [],
     pendingAllianceWarNotification: savedState.pendingAllianceWarNotification,
@@ -1736,20 +1748,23 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       newState.tutorialProgress = {};
       newState.tutorialCompleted = [];
       newState.tutorialContextPrompt = undefined;
-      return newState;
+      return maybeUnlockAllCodexSpirits(newState);
     }
     case 'SET_PLAYER': {
       return { ...state, playerNickname: action.nickname };
     }
     case 'MERGE_ACCOUNT_CODEX': {
-      return { ...state, characterCodex: mergeCharacterCodexProgress(state.characterCodex, action.progress) };
+      return maybeUnlockAllCodexSpirits({ ...state, characterCodex: mergeCharacterCodexProgress(state.characterCodex, action.progress) });
+    }
+    case 'SUMMON_CODEX_SPIRIT': {
+      return summonCodexSpirit(state, action.entryId);
     }
     case 'SET_ERA': {
       return { ...state, era: action.era };
     }
     case 'LOAD_GAME': {
       const loaded = normalizeLoadedGame(action.savedState);
-      return { ...loaded, characterCodex: mergeCharacterCodexProgress(loaded.characterCodex, state.characterCodex) };
+      return maybeUnlockAllCodexSpirits({ ...loaded, characterCodex: mergeCharacterCodexProgress(loaded.characterCodex, state.characterCodex) });
     }
     case 'RETURN_TO_MENU': {
       return { ...createInitialState(), playerNickname: state.playerNickname, characterCodex: state.characterCodex };
@@ -2476,9 +2491,12 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       return { ...state, pendingVictoryNotification: undefined, phase: 'playing' };
     }
     case 'DISMISS_CODEX_NOTIFICATION': {
-      const [nextNotification, ...remainingNotifications] = state.pendingCodexNotifications || [];
+      const hadPendingNotification = Boolean(state.pendingCodexNotification);
+      const spiritCheckedState = maybeUnlockAllCodexSpirits(state);
+      if (!hadPendingNotification) return spiritCheckedState;
+      const [nextNotification, ...remainingNotifications] = spiritCheckedState.pendingCodexNotifications || [];
       return {
-        ...state,
+        ...spiritCheckedState,
         pendingCodexNotification: nextNotification,
         pendingCodexNotifications: remainingNotifications,
         phase: nextNotification ? 'paused' : 'playing',
@@ -6207,6 +6225,79 @@ function enqueueCodexNotification(state: GameState, notification: CodexNotificat
   };
 }
 
+/** 全部人物篇完成後，將對應靈蘊以帳號級圖鑑進度永久保存；通知僅在首次取得時加入佇列。 */
+function maybeUnlockCodexSpirit(state: GameState, entryId: string): GameState {
+  const entry = getCodexEntry(entryId);
+  const progress = state.characterCodex?.[entryId];
+  if (!entry || !progress?.unlockedAt || progress.spiritUnlockedAt) return state;
+  if (!entry.stories.every((story) => Boolean(progress.stories?.[story.id]))) return state;
+  const unlockedAt = Date.now();
+  const nextState: GameState = {
+    ...state,
+    phase: 'paused',
+    characterCodex: {
+      ...(state.characterCodex || {}),
+      [entryId]: { ...progress, spiritUnlockedAt: unlockedAt },
+    },
+    logs: [...state.logs.slice(-50), {
+      id: `spirit-unlocked-${entryId}-${unlockedAt}`,
+      text: `靈蘊覺醒：${entry.name}的全部人物篇已完成，可於任一存檔召喚${entry.spirit.name}。`,
+      time: unlockedAt,
+      type: 'info',
+    }],
+  };
+  return enqueueCodexNotification(nextState, {
+    entryId,
+    title: `靈蘊覺醒・${entry.spirit.name}`,
+    message: `${entry.name}的全部人物篇已完成。已獲得${entry.spirit.name}靈蘊，可在每份存檔各召喚一次。`,
+  });
+}
+
+function maybeUnlockAllCodexSpirits(state: GameState): GameState {
+  return ['t-jiang-yi', 't-wei-ying', 't-li-zhong-ge', 't-bai-jing-yi'].reduce(
+    (nextState, entryId) => maybeUnlockCodexSpirit(nextState, entryId),
+    state,
+  );
+}
+
+/** 靈蘊能力、智謀與專長完整承接來源人物；其獎勵永久歸帳號，召喚紀錄只屬於當前存檔。 */
+function summonCodexSpirit(state: GameState, entryId: string): GameState {
+  const entry = getCodexEntry(entryId);
+  const playerFactionId = state.playerFactionId;
+  const progress = state.characterCodex?.[entryId];
+  if (!entry || !playerFactionId || !progress?.spiritUnlockedAt || state.summonedSpirits?.[entryId]) return state;
+  const talentId = entry.spirit.id;
+  const assignments = state.courtTalents[playerFactionId] || [];
+  const summonedAt = Date.now();
+  return appendGameLog({
+    ...state,
+    recruitedTalents: {
+      ...state.recruitedTalents,
+      [talentId]: {
+        id: talentId,
+        name: entry.spirit.name,
+        faction: playerFactionId,
+        attrs: [...entry.attributes],
+        age: 0,
+        strategy: entry.strategy,
+        biography: entry.spirit.biography,
+        abilities: { ...entry.abilities },
+        source: 'spirit',
+      },
+    },
+    courtTalents: {
+      ...state.courtTalents,
+      [playerFactionId]: assignments.some((assignment) => assignment.talentId === talentId)
+        ? assignments
+        : [...assignments, { talentId, role: 'idle', yearAppointed: state.gameYear }],
+    },
+    summonedSpirits: {
+      ...(state.summonedSpirits || {}),
+      [entryId]: { summonedAt, talentId },
+    },
+  }, `靈蘊${entry.spirit.name}應召而至，已列入禮賢館，可任命為朝臣或將領；本存檔不可再次召喚。`);
+}
+
 function maybeUnlockLiZhonggeLegalistStories(state: GameState, factionId: string): GameState {
   if (factionId !== state.playerFactionId) return state;
   const entryId = 't-li-zhong-ge';
@@ -6393,7 +6484,7 @@ function expelIdleTalent(state: GameState, factionId: string, talentId: string):
   const talent = state.recruitedTalents[talentId];
   const assignments = state.courtTalents[factionId] || [];
   const idleAssignment = assignments.find((assignment) => assignment.talentId === talentId && assignment.role === 'idle');
-  if (!talent || talent.faction !== factionId || !idleAssignment) return state;
+  if (!talent || talent.faction !== factionId || !idleAssignment || talent.source === 'royal' || talent.source === 'spirit') return state;
 
   const { [talentId]: _removedTalent, ...remainingRecruitedTalents } = state.recruitedTalents;
   return appendGameLog({

@@ -325,4 +325,23 @@ describe('CapitalPanel 行動端政務分頁', () => {
     expect(royalScreen.queryByText('皇后：蘭氏')).toBeNull();
     royalView.unmount();
   });
+
+  it('靈蘊人才在禮賢館顯示未知年歲與靈類別，且不提供驅逐操作', () => {
+    const state = buildCapitalTestState('court') as any;
+    state.recruitedTalents = {
+      'spirit-guan-zhong': {
+        id: 'spirit-guan-zhong', name: '管仲', faction: 'han', attrs: ['神', '法', '兵'],
+        age: 0, strategy: 5, source: 'spirit', abilities: { farming: 120, governance: 120, military: 120, stability: 120, diplomacy: 120, engineering: 120 },
+      },
+    };
+    state.courtTalents = { han: [{ talentId: 'spirit-guan-zhong', role: 'idle', yearAppointed: 1416 }] };
+    gameContextMock.current = { state, dispatch: vi.fn() };
+    const view = render(<CapitalPanel />);
+
+    fireEvent.click(within(view.container).getByRole('button', { name: /禮賢館/ }));
+    expect(within(view.container).getByText('靈・年歲未知')).toBeTruthy();
+    expect(within(view.container).getByText('靈')).toBeTruthy();
+    expect(within(view.container).queryByRole('button', { name: '驅逐' })).toBeNull();
+    view.unmount();
+  });
 });

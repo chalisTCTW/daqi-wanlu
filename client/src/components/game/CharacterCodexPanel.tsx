@@ -6,6 +6,7 @@ import type { GameState } from '../../contexts/GameContext';
 interface CharacterCodexPanelProps {
   state: GameState;
   onClose: () => void;
+  onSummonSpirit?: (entryId: string) => void;
 }
 
 const abilityLabels: Array<[keyof CharacterCodexEntry['abilities'], string]> = [
@@ -17,7 +18,7 @@ const abilityLabels: Array<[keyof CharacterCodexEntry['abilities'], string]> = [
   ['engineering', '工'],
 ];
 
-export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps) {
+export function CharacterCodexPanel({ state, onClose, onSummonSpirit }: CharacterCodexPanelProps) {
   const notifiedEntryId = state.pendingCodexNotification?.entryId;
   const initialEntryId = (notifiedEntryId && state.characterCodex?.[notifiedEntryId]?.unlockedAt
     ? notifiedEntryId
@@ -30,6 +31,9 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
   const [selectedStoryId, setSelectedStoryId] = React.useState<string | null>(null);
   const selectedStory = entry.stories.find((story) => story.id === selectedStoryId);
   const selectedStoryUnlocked = Boolean(selectedStory && progress?.stories?.[selectedStory.id]);
+  const spiritUnlocked = Boolean(progress?.spiritUnlockedAt);
+  const spiritSummoned = Boolean(state.summonedSpirits?.[entry.id]);
+  const [summonConfirmation, setSummonConfirmation] = React.useState(false);
 
   React.useEffect(() => {
     const currentEntry = getCodexEntry(selectedEntryId);
@@ -127,6 +131,32 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
                     })}
                   </div>
                 </section>
+
+                <section className="character-codex-section character-codex-spirit-section">
+                  <h4>靈蘊</h4>
+                  {spiritUnlocked ? (
+                    <div className="character-codex-spirit-card">
+                      <div>
+                        <p>靈蘊朝臣</p>
+                        <h5>{entry.spirit.name}</h5>
+                      </div>
+                      <div className="character-codex-tags">
+                        <span>靈</span>
+                        <span>年歲未知</span>
+                        <span>智謀 {entry.strategy}</span>
+                      </div>
+                      <p>{entry.spirit.biography}</p>
+                      <p className="character-codex-spirit-inheritance">六維、專長與智謀完整承接{entry.name}；每一份存檔限召喚一次。</p>
+                      {spiritSummoned ? (
+                        <strong className="character-codex-spirit-used">本存檔已召喚</strong>
+                      ) : (
+                        <button type="button" className="character-codex-spirit-summon" onClick={() => setSummonConfirmation(true)}>召喚{entry.spirit.name}</button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="character-codex-spirit-locked">完成{entry.name}的全部人物篇後，可獲得{entry.spirit.name}靈蘊，並於任一存檔召喚一次。</p>
+                  )}
+                </section>
               </>
             ) : (
               <div className="character-codex-locked">
@@ -159,6 +189,26 @@ export function CharacterCodexPanel({ state, onClose }: CharacterCodexPanelProps
                 <p>解鎖條件：{selectedStory.condition}</p>
               </div>
             )}
+          </section>
+        </div>
+      )}
+      {summonConfirmation && spiritUnlocked && !spiritSummoned && (
+        <div className="character-codex-story-dialog-backdrop" role="presentation" onClick={() => setSummonConfirmation(false)}>
+          <section className="character-codex-story-dialog character-codex-spirit-confirm" role="dialog" aria-modal="true" aria-label={`召喚${entry.spirit.name}確認`} onClick={(event) => event.stopPropagation()}>
+            <header>
+              <div><p>靈蘊召喚</p><h3>{entry.spirit.name}</h3></div>
+              <button type="button" onClick={() => setSummonConfirmation(false)}>返回圖鑑</button>
+            </header>
+            <div className="character-codex-story-requirement">
+              <span>靈</span>
+              <h4>確認召喚靈蘊朝臣</h4>
+              <p>{entry.spirit.name}將列入本存檔的禮賢館，年歲顯示為未知，並完整繼承{entry.name}的六維、專長與智謀。</p>
+              <p>召喚後，即使卸任或離開名冊，本存檔也不能再次召喚同一靈蘊。</p>
+              <div className="character-codex-spirit-confirm-actions">
+                <button type="button" onClick={() => setSummonConfirmation(false)}>取消</button>
+                <button type="button" onClick={() => { onSummonSpirit?.(entry.id); setSummonConfirmation(false); }}>確認召喚</button>
+              </div>
+            </div>
           </section>
         </div>
       )}

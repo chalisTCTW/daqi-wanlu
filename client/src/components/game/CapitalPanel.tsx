@@ -310,14 +310,16 @@ function TalentAbilityBars({ talent }: { talent: any }) {
 function TalentProfile({ talent, fallbackName, gameYear, mobile = false }: { talent: any; fallbackName: string; gameYear: number; mobile?: boolean }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const displayAge = getTalentDisplayAge(talent, gameYear);
+  const isSpirit = talent?.source === 'spirit';
   return (
     <div style={{ minWidth: 0, paddingRight: 10 }}>
       <div style={{ color: '#e8d5b7', fontSize: 13, fontWeight: 'bold' }}>
         {talent?.name || fallbackName}
-        {displayAge ? <small style={{ color: '#aaa', fontWeight: 'normal', marginLeft: 6 }}>{displayAge}歲</small> : null}
+        {isSpirit ? <small style={{ color: '#9bd7df', fontWeight: 'normal', marginLeft: 6 }}>靈・年歲未知</small> : displayAge ? <small style={{ color: '#aaa', fontWeight: 'normal', marginLeft: 6 }}>{displayAge}歲</small> : null}
       </div>
       {talent && <div style={{ color: '#9a8f9d', fontSize: 11, marginTop: 3 }}>
         <span style={{ color: '#c9b47a' }}>能力</span> {talent.attrs?.join('·') || '未詳'}
+        {isSpirit && <span style={{ marginLeft: 8, color: '#9bd7df' }}>靈</span>}
         <span style={{ marginLeft: 8, color: '#c9b47a' }}>智謀</span> {'★'.repeat(talent.strategy || 0) || '未詳'}
       </div>}
       {mobile && talent && <button className="mobile-court-detail-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>{detailsOpen ? '收起才能詳情' : '展開才能詳情'}</button>}
@@ -460,7 +462,7 @@ function CourtTab({ factionId, mobile = false }: { factionId: string; mobile?: b
             <TalentProfile talent={talent} fallbackName={assignment.talentId} gameYear={state.gameYear} mobile={mobile} />
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {!generalAssignments.some(general => general.talentId === assignment.talentId) && <button onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId, talentId: assignment.talentId, role: 'general' })} style={actionButtonStyle}>任將領</button>}
-              {Boolean(state.recruitedTalents[assignment.talentId]) && <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }); } else dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId }); }} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
+              {Boolean(state.recruitedTalents[assignment.talentId]) && !['royal', 'spirit'].includes(state.recruitedTalents[assignment.talentId]?.source || '') && <button onClick={() => { if (mobile) { setMobileCourtStep(3); setRiskConfirm({ type: 'expel', talentId: assignment.talentId, talentName: talent?.name || assignment.talentId }); } else dispatch({ type: 'EXPEL_IDLE_TALENT', factionId, talentId: assignment.talentId }); }} style={{ ...actionButtonStyle, borderColor: '#8f5a54', color: '#e8aea2' }}>驅逐</button>}
             </div>
           </div>;
         })}

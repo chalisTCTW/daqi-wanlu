@@ -10,6 +10,12 @@ export interface CodexStoryDefinition {
   content: string;
 }
 
+export interface SpiritDefinition {
+  id: string;
+  name: string;
+  biography: string;
+}
+
 export interface CharacterCodexEntry {
   id: string;
   talentId: string;
@@ -23,6 +29,8 @@ export interface CharacterCodexEntry {
   biography: string;
   abilities: TalentAbilities;
   stories: CodexStoryDefinition[];
+  /** 全部人物篇完成後可供帳號永久取得，並在每份存檔僅能召喚一次的靈蘊朝臣。 */
+  spirit: SpiritDefinition;
 }
 
 export const JIANG_YI_CODEX: CharacterCodexEntry = {
@@ -43,6 +51,11 @@ export const JIANG_YI_CODEX: CharacterCodexEntry = {
     stability: 200,
     diplomacy: 200,
     engineering: 95,
+  },
+  spirit: {
+    id: 'spirit-guan-zhong',
+    name: '管仲',
+    biography: '管仲，名夷吾，春秋齊國名相。經鮑叔牙薦舉後輔佐齊桓公，推動通貨積財、富國強兵，使齊國九合諸侯而成霸業；其治術重民生、秩序與權衡，後世常以其為經世相才之典範。',
   },
   stories: [
     {
@@ -92,6 +105,11 @@ export const WEI_YING_CODEX: CharacterCodexEntry = {
   strategy: 5,
   biography: '魏英，出生於翼州，曾任尹朝邊軍上將，後選擇與故交丹陽太守安顯和共同起兵，是丹陽安氏的核心骨幹人物，期間利用與蒼狼部的戰爭經驗訓練了重裝騎兵，使丹陽安氏得以維持長達五十年的霸權',
   abilities: generateTalentAbilities(['神', '法', '兵'], 5),
+  spirit: {
+    id: 'spirit-wu-qi',
+    name: '吳起',
+    biography: '吳起，戰國初期名將、兵學家與改革者。其一生先後事魯、魏、楚，善於治軍與用兵；在楚國整飭法令、裁汰冗官、削減世卿世祿，以所得資源強化軍備。改革雖令楚國一度強盛，也因觸及權貴而招致劇烈反彈。',
+  },
   stories: [
     {
       id: 'wei-ying-court-record',
@@ -138,6 +156,11 @@ export const LI_ZHONGGE_CODEX: CharacterCodexEntry = {
   strategy: 5,
   biography: '李重葛，世族公子出身，原為丹陽安氏上將軍魏英之門生，然而李重葛無力於安氏朝堂日漸迂腐，被蕭芸霽的意紙求賢令驅使，決意奔赴祁國；期間，李重葛訂立了祁法三十六章，以法家之術使大祁國力劇增，此後人常說「祁之商君，後人亦往之」',
   abilities: generateTalentAbilities(['神', '法', '儒'], 5),
+  spirit: {
+    id: 'spirit-shang-yang',
+    name: '衛鞅',
+    biography: '衛鞅，後世多稱商鞅，原為衛國公孫氏。入秦後受秦孝公任用，主張變法強國，推行軍功爵制、連坐、縣制、度量衡與田制等改革，受封於商，號商君。其法治與富強之術深刻改變秦國，也使他身陷舊貴族的怨望之中。',
+  },
   stories: [
     {
       id: 'li-zhongge-ruined-temple',
@@ -178,6 +201,11 @@ export const BAI_JINGYI_CODEX: CharacterCodexEntry = {
   strategy: 5,
   biography: '白靜伊，丹陽女官，出身將門白氏之後，自幼隨父親白榮典爭戰；其聰穎且果斷，主導了騎兵與步卒的混和作戰，在接替父親將位後多次率軍擊潰大祁與殷氏，獲封昭夜君；然歷史詭譎，在面臨猜忌與大祁發起的統一戰爭後，白靜伊遭受猜疑，選擇歸降於大祁。',
   abilities: generateTalentAbilities(['神', '法', '兵'], 5),
+  spirit: {
+    id: 'spirit-princess-pingyang',
+    name: '平陽公主',
+    biography: '平陽公主，唐高祖李淵第三女。唐初義兵將起時，她散家資、招引亡命，聯合諸部而成軍，時人稱為「娘子軍」；其後以軍功受封。史書記其身後特加軍樂與儀仗，諡昭，表彰其佐命之功。',
+  },
   stories: [
     {
       id: 'bai-jingyi-cold-rain',

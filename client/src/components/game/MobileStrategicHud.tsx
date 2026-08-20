@@ -198,7 +198,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
         </div>
       )}
 
-      {showCodex && <CharacterCodexPanel state={state} onClose={() => setShowCodex(false)} />}
+      {showCodex && <CharacterCodexPanel state={state} onClose={() => setShowCodex(false)} onSummonSpirit={(entryId) => dispatch({ type: 'SUMMON_CODEX_SPIRIT', entryId })} />}
 
       {state.pendingCodexNotification && (
         <div className="character-codex-notification mobile-codex-notification" role="alert">

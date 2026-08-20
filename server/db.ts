@@ -212,6 +212,7 @@ export type StoredCodexProgress = Record<string, {
   unlockedAt: number;
   stories: Record<string, { unlockedAt: number }>;
   conditions?: Record<string, boolean>;
+  spiritUnlockedAt?: number;
 }>;
 
 function normalizeCodexProgress(value: unknown): StoredCodexProgress {
@@ -226,7 +227,13 @@ function normalizeCodexProgress(value: unknown): StoredCodexProgress {
       }
     }
     const conditions = Object.fromEntries(Object.entries(rawProgress.conditions || {}).filter(([, completed]) => completed === true)) as Record<string, boolean>;
-    result[entryId] = { unlockedAt: rawProgress.unlockedAt, stories, ...(Object.keys(conditions).length ? { conditions } : {}) };
+    const spiritUnlockedAt = Number.isFinite(rawProgress.spiritUnlockedAt) ? rawProgress.spiritUnlockedAt : undefined;
+    result[entryId] = {
+      unlockedAt: rawProgress.unlockedAt,
+      stories,
+      ...(Object.keys(conditions).length ? { conditions } : {}),
+      ...(spiritUnlockedAt ? { spiritUnlockedAt } : {}),
+    };
   }
   return result;
 }
@@ -255,6 +262,9 @@ export function mergeCodexProgress(base: StoredCodexProgress, incoming: StoredCo
       unlockedAt: Math.min(previous.unlockedAt, incomingProgress.unlockedAt),
       stories,
       ...(Object.keys(conditions).length ? { conditions } : {}),
+      ...(previous.spiritUnlockedAt || incomingProgress.spiritUnlockedAt
+        ? { spiritUnlockedAt: Math.min(previous.spiritUnlockedAt || Infinity, incomingProgress.spiritUnlockedAt || Infinity) }
+        : {}),
     };
   }
   return merged;

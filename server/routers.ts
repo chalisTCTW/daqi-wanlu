@@ -103,6 +103,7 @@ export const appRouter = router({
           unlockedAt: z.number().finite(),
           stories: z.record(z.string(), z.object({ unlockedAt: z.number().finite() })),
           conditions: z.record(z.string(), z.boolean()).optional(),
+          spiritUnlockedAt: z.number().finite().optional(),
         })),
       }))
       .mutation(async ({ input, ctx }) => {

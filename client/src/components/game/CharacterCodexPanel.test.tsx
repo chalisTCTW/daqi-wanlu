@@ -203,4 +203,32 @@ describe('風雲史錄江逸面板', () => {
     expect(dialog.parentElement).toBe(document.body);
     expect(host.contains(dialog)).toBe(false);
   });
+
+  it('人物篇全解鎖後顯示管仲靈蘊，並以二段確認召喚且標示本存檔已使用', () => {
+    const state = initGameForFaction('xiao', 'tianming');
+    state.characterCodex = {
+      ...(state.characterCodex || {}),
+      't-jiang-yi': {
+        unlockedAt: 100,
+        spiritUnlockedAt: 400,
+        stories: {
+          'jiang-yi-policy': { unlockedAt: 200 },
+          'jiang-yi-first-war': { unlockedAt: 300 },
+        },
+      },
+    };
+    const onSummonSpirit = vi.fn();
+    const { rerender } = render(<CharacterCodexPanel state={state} onClose={vi.fn()} onSummonSpirit={onSummonSpirit} />);
+
+    expect(screen.getByText('管仲')).toBeTruthy();
+    expect(screen.getByText('年歲未知')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '召喚管仲' }));
+    expect(screen.getByRole('dialog', { name: '召喚管仲確認' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '確認召喚' }));
+    expect(onSummonSpirit).toHaveBeenCalledWith('t-jiang-yi');
+
+    rerender(<CharacterCodexPanel state={{ ...state, summonedSpirits: { 't-jiang-yi': { summonedAt: 500, talentId: 'spirit-guan-zhong' } } }} onClose={vi.fn()} onSummonSpirit={onSummonSpirit} />);
+    expect(screen.getByText('本存檔已召喚')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '召喚管仲' })).toBeNull();
+  });
 });

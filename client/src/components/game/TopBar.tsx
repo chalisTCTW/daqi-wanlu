@@ -10,6 +10,7 @@ import {
   markPendingSaveLoad,
   parseLoadableGameSnapshot,
 } from '../../lib/saveLoadGuard';
+import { OFFLINE_BUILD, createOfflineBackup, deleteOfflineGame, listOfflineSaves, loadOfflineGame, restoreOfflineBackup, saveOfflineGame, type OfflineBackup, type OfflineSaveRecord } from '../../lib/offlineStorage';
 import { trpc } from '../../lib/trpc';
 import { CharacterCodexPanel } from './CharacterCodexPanel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -53,13 +54,64 @@ export function TopBar() {
   const autoSaveMutation = trpc.saves.autoSave.useMutation();
   const deleteMutation = trpc.saves.delete.useMutation();
   const loadMutation = trpc.saves.load.useMutation();
-  const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0, retry: 1 });
+  const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0, retry: 1, enabled: !OFFLINE_BUILD });
+  const [offlineSaves, setOfflineSaves] = useState<OfflineSaveRecord[]>(() => OFFLINE_BUILD ? listOfflineSaves() : []);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  const [pendingBackupImport, setPendingBackupImport] = useState<OfflineBackup | null>(null);
+  const backupImportRef = useRef<HTMLInputElement | null>(null);
   const [infoExpanded, setInfoExpanded] = useState(true);
   const [showCodex, setShowCodex] = useState(false);
 
   if (!playerFaction) return null;
+
+  const displayedSaves = OFFLINE_BUILD ? offlineSaves : (savesQuery.data || []);
+  const savesLoading = OFFLINE_BUILD ? false : savesQuery.isLoading;
+  const savesError = OFFLINE_BUILD ? false : savesQuery.isError;
+  const refreshSaves = () => {
+    if (OFFLINE_BUILD) setOfflineSaves(listOfflineSaves());
+    else void savesQuery.refetch();
+  };
+
+  const handleExportOfflineBackup = () => {
+    const backup = createOfflineBackup();
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `大祁萬年錄-離線備份-${new Date(backup.exportedAt).toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setSaveSuccess('本機備份已匯出。請妥善保存在其他裝置或受保護位置。');
+  };
+
+  const handleSelectOfflineBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const value = JSON.parse(await file.text()) as OfflineBackup;
+      if (value.format !== 'daqi-offline-backup' || value.version !== 1 || !Array.isArray(value.saves)) {
+        throw new Error('此檔案不是相容的離線備份。');
+      }
+      setPendingBackupImport(value);
+      setSaveError('');
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : '備份檔無法讀取。');
+    }
+  };
+
+  const confirmOfflineBackupImport = () => {
+    if (!pendingBackupImport) return;
+    const result = restoreOfflineBackup(pendingBackupImport);
+    setPendingBackupImport(null);
+    if (!result.ok) {
+      setSaveError(result.error || '本機備份無法還原。');
+      return;
+    }
+    refreshSaves();
+    setSaveSuccess(`已還原 ${result.importedSaves} 份本機存檔與玩家進度。`);
+  };
 
   const factionConfig = playerFaction ? getEraConfig(state.era).factions[playerFaction.id] : null;
   const shortName = factionConfig?.shortName || playerFaction.name[0];
@@ -82,6 +134,21 @@ export function TopBar() {
     setSaveSuccess('');
     try {
       const gameData = JSON.stringify(state);
+      if (OFFLINE_BUILD) {
+        const saved = saveOfflineGame({
+          saveName: saveName.trim(),
+          era: state.era,
+          factionId: state.playerFactionId || '',
+          gameData,
+          isAutoSave: false,
+        });
+        if (!saved) throw new Error('裝置儲存空間不足或無法寫入本機存檔。');
+        setSaveSuccess(`已保存至本機！${saved.saveName}`);
+        setSaveName('');
+        refreshSaves();
+        setTimeout(() => setSaveSuccess(''), 3000);
+        return;
+      }
       const result = await saveMutation.mutateAsync({
         saveName: saveName.trim(),
         era: state.era,
@@ -91,18 +158,20 @@ export function TopBar() {
       });
       setSaveSuccess(`存檔成功！${result.saveName}`);
       setSaveName('');
-      savesQuery.refetch();
+      refreshSaves();
       setTimeout(() => setSaveSuccess(''), 3000);
     } catch (e: any) {
       setSaveError(e.message || '存檔失敗');
     }
   };
 
-  const handleLoadSave = async (saveId: number) => {
+  const handleLoadSave = async (saveId: string | number) => {
     setSaveError('');
     setSaveSuccess('');
     try {
-      const save = await loadMutation.mutateAsync({ id: saveId });
+      const save = OFFLINE_BUILD
+        ? loadOfflineGame(String(saveId))
+        : await loadMutation.mutateAsync({ id: Number(saveId) });
       if (!save || !save.gameData) {
         setSaveError(LOAD_FAILURE_MESSAGE);
         return;
@@ -118,10 +187,14 @@ export function TopBar() {
     }
   };
 
-  const handleDeleteSave = async (saveId: number) => {
+  const handleDeleteSave = async (saveId: string | number) => {
     try {
-      await deleteMutation.mutateAsync({ id: saveId });
-      savesQuery.refetch();
+      if (OFFLINE_BUILD) {
+        if (!deleteOfflineGame(String(saveId))) throw new Error('本機存檔不存在或無法刪除。');
+      } else {
+        await deleteMutation.mutateAsync({ id: Number(saveId) });
+      }
+      refreshSaves();
     } catch (e: any) {
       setSaveError(e.message || '刪除失敗');
     }
@@ -143,6 +216,14 @@ export function TopBar() {
           gameData,
         };
         let lastError: unknown;
+        if (OFFLINE_BUILD) {
+          if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
+            console.error('本機事件檢查點自動保存失敗');
+            return;
+          }
+          lastPersistedCheckpointIdRef.current = checkpoint.id;
+          return;
+        }
         for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
             await autoSaveMutation.mutateAsync(payload);
@@ -167,11 +248,18 @@ export function TopBar() {
       autoSaveQueueRef.current = autoSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
-          await autoSaveMutation.mutateAsync({
+          const payload = {
             era: latestState.era,
             factionId: latestState.playerFactionId || '',
             gameData,
-          });
+          };
+          if (OFFLINE_BUILD) {
+            if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
+              throw new Error('本機定時自動存檔無法寫入。');
+            }
+            return;
+          }
+          await autoSaveMutation.mutateAsync(payload);
         })
         .then(() => undefined)
         .catch(() => undefined);
@@ -427,7 +515,7 @@ export function TopBar() {
                 存檔
               </button>
               <button
-                onClick={() => { setFileDialogTab('load'); savesQuery.refetch(); }}
+                onClick={() => { setFileDialogTab('load'); refreshSaves(); }}
                 className="ancient-btn"
                 style={{
                   flex: 1,
@@ -452,6 +540,27 @@ export function TopBar() {
               <div style={{ color: '#4a9', fontSize: 14, textAlign: 'center', marginBottom: 12, padding: '8px', background: 'rgba(74,170,153,0.1)', borderRadius: 4 }}>
                 {saveSuccess}
               </div>
+            )}
+            {OFFLINE_BUILD && (
+              <section style={{ marginBottom: 16, padding: 12, border: '1px solid #c4a35a33', borderRadius: 6, background: 'rgba(64,53,32,0.25)' }}>
+                <strong style={{ display: 'block', color: '#e8d5b7', fontSize: 15, marginBottom: 5 }}>離線備份</strong>
+                <p style={{ color: '#bcae8d', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>備份包含本機玩家、風雲史錄、靈蘊與所有存檔；換機前請先匯出。</p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#d9c179', fontSize: 14 }} onClick={handleExportOfflineBackup}>匯出備份</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#d9c179', fontSize: 14 }} onClick={() => backupImportRef.current?.click()}>選擇備份</button>
+                  <input ref={backupImportRef} type="file" accept="application/json,.json" onChange={handleSelectOfflineBackup} style={{ display: 'none' }} />
+                </div>
+              </section>
+            )}
+            {OFFLINE_BUILD && pendingBackupImport && (
+              <section style={{ marginBottom: 16, padding: 12, border: '1px solid #e08b4f88', borderRadius: 6, background: 'rgba(112,64,28,0.22)' }} role="alert">
+                <strong style={{ display: 'block', color: '#ffd09b', fontSize: 15, marginBottom: 5 }}>確認還原本機備份</strong>
+                <p style={{ color: '#e8d5b7', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>此備份含 {pendingBackupImport.saves.length} 份存檔。確認後會取代目前裝置的存檔與圖鑑／靈蘊進度，無法復原。</p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#8a8070', fontSize: 14 }} onClick={() => setPendingBackupImport(null)}>取消</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#ffd09b', fontSize: 14 }} onClick={confirmOfflineBackupImport}>確認還原</button>
+                </div>
+              </section>
             )}
 
             {/* Save tab */}
@@ -479,7 +588,7 @@ export function TopBar() {
                 />
                 <button
                   onClick={handleSave}
-                  disabled={!saveName.trim() || saveMutation.isPending}
+                  disabled={!saveName.trim() || (!OFFLINE_BUILD && saveMutation.isPending)}
                   className="ancient-btn"
                   style={{
                     width: '100%',
@@ -491,16 +600,16 @@ export function TopBar() {
                     marginBottom: 16,
                   }}
                 >
-                  {saveMutation.isPending ? '保存中...' : '保存'}
+                  {!OFFLINE_BUILD && saveMutation.isPending ? '保存中...' : OFFLINE_BUILD ? '保存至本機' : '保存'}
                 </button>
                 <div style={{ borderTop: '1px solid #c4a35a22', paddingTop: 12 }}>
                   <div style={{ color: '#8a8070', fontSize: 13, marginBottom: 8 }}>現有存檔（點擊可讀取）：</div>
-                  {savesQuery.isLoading && <div style={{ color: '#8a8070', fontSize: 13 }}>載入中...</div>}
-                  {savesQuery.isError && <div style={{ color: '#e8654a', fontSize: 13 }}>讀取存檔列表失敗：{String(savesQuery.error)}</div>}
-                  {savesQuery.data && savesQuery.data.length === 0 && (
+                  {savesLoading && <div style={{ color: '#8a8070', fontSize: 13 }}>載入中...</div>}
+                  {savesError && <div style={{ color: '#e8654a', fontSize: 13 }}>讀取存檔列表失敗：{String(savesQuery.error)}</div>}
+                  {displayedSaves.length === 0 && (
                     <div style={{ color: '#8a8070', fontSize: 13 }}>暫無存檔</div>
                   )}
-                  {savesQuery.data?.map((save: any) => (
+                  {displayedSaves.map((save: any) => (
                     <div key={save.id} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                       padding: '8px 12px', background: 'rgba(30,28,22,0.6)', borderRadius: 4,
@@ -532,12 +641,12 @@ export function TopBar() {
             {/* Load tab */}
             {fileDialogTab === 'load' && (
               <div>
-                {savesQuery.isLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
-                {savesQuery.isError && <div style={{ color: '#e8654a', textAlign: 'center', fontSize: 13 }}>讀取失敗：{String(savesQuery.error)}</div>}
-                {savesQuery.data && savesQuery.data.length === 0 && (
+                {savesLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
+                {savesError && <div style={{ color: '#e8654a', textAlign: 'center', fontSize: 13 }}>讀取失敗：{String(savesQuery.error)}</div>}
+                {displayedSaves.length === 0 && (
                   <div style={{ color: '#8a8070', textAlign: 'center' }}>暫無存檔</div>
                 )}
-                {savesQuery.data?.map((save: any) => (
+                {displayedSaves.map((save: any) => (
                   <div
                     key={save.id}
                     style={{

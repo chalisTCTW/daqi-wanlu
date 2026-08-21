@@ -11,6 +11,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "assets:verify": "node scripts/verify-restored-assets.mjs",
+    "offline:web": "VITE_DAQI_OFFLINE_BUILD=1 pnpm build && node scripts/build-offline-web.mjs",
     "db:push": "drizzle-kit generate && drizzle-kit migrate"
   },
   "dependencies": {

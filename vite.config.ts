@@ -150,7 +150,28 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+function vitePluginOfflineBuild(): Plugin {
+  return {
+    name: 'daqi-offline-build',
+    transformIndexHtml(html) {
+      if (process.env.VITE_DAQI_OFFLINE_BUILD !== '1') return html;
+      return html
+        .replace(/\s*<link rel="preconnect" href="https:\/\/fonts\.googleapis\.com" \/>/, '')
+        .replace(/\s*<link rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin \/>/, '')
+        .replace(/\s*<link href="https:\/\/fonts\.googleapis\.com[^>]+>/, '')
+        .replace(/\s*<script\s+defer\s+src="[^"]*umami"\s+data-website-id="[^"]+"><\/script>/, '');
+    },
+  };
+}
+
+const isOfflineBuild = process.env.VITE_DAQI_OFFLINE_BUILD === '1';
+const plugins = [
+  react(),
+  tailwindcss(),
+  jsxLocPlugin(),
+  ...(isOfflineBuild ? [] : [vitePluginManusRuntime(), vitePluginManusDebugCollector()]),
+  vitePluginOfflineBuild(),
+];
 
 export default defineConfig({
   plugins,

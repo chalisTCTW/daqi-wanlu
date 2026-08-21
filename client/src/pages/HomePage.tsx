@@ -6,6 +6,7 @@ import FactionSelect from './FactionSelect';
 import PrologueSequence from '../components/PrologueSequence';
 import { clearPendingSaveLoad, consumeInterruptedSaveLoad, LOAD_FAILURE_MESSAGE, markPendingSaveLoad, parseLoadableGameSnapshot } from '../lib/saveLoadGuard';
 import { FONT_SCALE_STORAGE_KEY, MUSIC_VOLUME_CHANGE_EVENT, MUSIC_VOLUME_STORAGE_KEY, readFontScale, readMusicVolume, saveNumberPreference } from '../lib/mobilePreferences';
+import { OFFLINE_BUILD, listOfflineSaves, loadOfflineGame, saveOfflineProfile, type OfflineSaveRecord } from '../lib/offlineStorage';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 
 const BG_IMAGE = '/manus-storage/ukiyoe-bg_0e0476b1.png';
@@ -77,13 +78,14 @@ export default function HomePage() {
   const [showNews, setShowNews] = useState(false);
   const [fontScale, setFontScale] = useState(readFontScale);
   const [musicVolume, setMusicVolume] = useState(readMusicVolume);
+  const [offlineSaves, setOfflineSaves] = useState<OfflineSaveRecord[]>(() => OFFLINE_BUILD ? listOfflineSaves() : []);
 
   const loginMutation = trpc.player.login.useMutation();
   const registerMutation = trpc.player.register.useMutation();
-  const playerMeQuery = trpc.player.me.useQuery(undefined, { retry: false, staleTime: 60_000 });
+  const playerMeQuery = trpc.player.me.useQuery(undefined, { retry: false, staleTime: 60_000, enabled: !OFFLINE_BUILD });
   // saves.list uses game_session cookie for auth, not playerId
   // Always enable so saves show up after login
-  const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0 });
+  const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0, enabled: !OFFLINE_BUILD });
 
   useEffect(() => {
     const normalizedScale = Math.min(130, Math.max(85, fontScale));
@@ -102,17 +104,24 @@ export default function HomePage() {
     if (consumeInterruptedSaveLoad()) {
       setView('load-save');
       setError(LOAD_FAILURE_MESSAGE);
-      void savesQuery.refetch();
+      if (OFFLINE_BUILD) setOfflineSaves(listOfflineSaves());
+      else void savesQuery.refetch();
     }
   }, [savesQuery]);
 
   const handleRegister = async () => {
     setError('');
-    if (!nickname.trim() || !password.trim()) {
-      setError('請輸入暱稱與密碼');
+    if (!nickname.trim() || (!OFFLINE_BUILD && !password.trim())) {
+      setError(OFFLINE_BUILD ? '請輸入本機玩家名稱' : '請輸入暱稱與密碼');
       return;
     }
     try {
+      if (OFFLINE_BUILD) {
+        if (!saveOfflineProfile({ nickname: nickname.trim() })) throw new Error('無法寫入本機玩家資料。');
+        dispatch({ type: 'SET_PLAYER', nickname: nickname.trim() });
+        transitionTo('prologue');
+        return;
+      }
       const result = await registerMutation.mutateAsync({ nickname: nickname.trim(), password });
       dispatch({ type: 'SET_PLAYER', nickname: result.nickname });
       transitionTo('prologue');
@@ -123,11 +132,18 @@ export default function HomePage() {
 
   const handleLogin = async (destination: 'prologue' | 'load-save' = 'prologue') => {
     setError('');
-    if (!nickname.trim() || !password.trim()) {
-      setError('請輸入暱稱與密碼');
+    if (!nickname.trim() || (!OFFLINE_BUILD && !password.trim())) {
+      setError(OFFLINE_BUILD ? '請輸入本機玩家名稱' : '請輸入暱稱與密碼');
       return;
     }
     try {
+      if (OFFLINE_BUILD) {
+        if (!saveOfflineProfile({ nickname: nickname.trim() })) throw new Error('無法寫入本機玩家資料。');
+        dispatch({ type: 'SET_PLAYER', nickname: nickname.trim() });
+        if (destination === 'load-save') setOfflineSaves(listOfflineSaves());
+        transitionTo(destination);
+        return;
+      }
       const result = await loginMutation.mutateAsync({ nickname: nickname.trim(), password, rememberMe });
       dispatch({ type: 'SET_PLAYER', nickname: result.nickname });
       transitionTo(destination);
@@ -137,10 +153,12 @@ export default function HomePage() {
   };
 
   const loadSaveMutation = trpc.saves.load.useMutation();
-  const handleLoadSave = async (saveId: number) => {
+  const handleLoadSave = async (saveId: string | number) => {
     setError('');
     try {
-      const save = await loadSaveMutation.mutateAsync({ id: saveId });
+      const save = OFFLINE_BUILD
+        ? loadOfflineGame(String(saveId))
+        : await loadSaveMutation.mutateAsync({ id: Number(saveId) });
       if (!save?.gameData) throw new Error(LOAD_FAILURE_MESSAGE);
       const gameState = parseLoadableGameSnapshot(save.gameData);
       markPendingSaveLoad();
@@ -246,12 +264,19 @@ export default function HomePage() {
               onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
             >
-              註冊帳號
+              {OFFLINE_BUILD ? '設定本機玩家' : '註冊帳號'}
             </button>
             <button
               style={buttonStyle}
               className="ancient-button"
-              onClick={() => transitionTo(playerMeQuery.data ? 'load-save' : 'login-for-load')}
+              onClick={() => {
+                if (OFFLINE_BUILD) {
+                  setOfflineSaves(listOfflineSaves());
+                  transitionTo('load-save');
+                  return;
+                }
+                transitionTo(playerMeQuery.data ? 'load-save' : 'login-for-load');
+              }}
               onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
             >
@@ -260,7 +285,7 @@ export default function HomePage() {
             <button
               style={buttonStyle}
               className="ancient-button"
-              onClick={() => transitionTo(playerMeQuery.data ? 'prologue' : 'login')}
+              onClick={() => transitionTo(OFFLINE_BUILD || playerMeQuery.data ? 'prologue' : 'login')}
               onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
             >
@@ -337,27 +362,27 @@ export default function HomePage() {
         <div style={overlayStyle} className="panel-fade-in">
           <div style={{ textAlign: 'center', marginBottom: 40 }}>
             <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
-              {isRegister ? '註冊新帳號' : isForLoad ? '登入以讀取存檔' : '登入帳號'}
+              {OFFLINE_BUILD ? '設定本機玩家' : isRegister ? '註冊新帳號' : isForLoad ? '登入以讀取存檔' : '登入帳號'}
             </h1>
           </div>
           <div style={{ width: 360, display: 'flex', flexDirection: 'column', gap: 16 }}>
             <input
               style={inputStyle}
               type="text"
-              placeholder="玩家暱稱"
+              placeholder={OFFLINE_BUILD ? '本機玩家名稱' : '玩家暱稱'}
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleAuth(); }}
             />
-            <input
+            {!OFFLINE_BUILD && <input
               style={inputStyle}
               type="password"
               placeholder="密碼"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleAuth(); }}
-            />
-            {!isRegister && (
+            />}
+            {!OFFLINE_BUILD && !isRegister && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#d7c18a', fontSize: 14, cursor: 'pointer', fontFamily: "'Noto Sans TC', sans-serif" }}>
                 <input
                   type="checkbox"
@@ -387,17 +412,17 @@ export default function HomePage() {
                 }}
                 className="ancient-button"
                 onClick={handleAuth}
-                disabled={loginMutation.isPending || registerMutation.isPending}
+                disabled={!OFFLINE_BUILD && (loginMutation.isPending || registerMutation.isPending)}
               >
-                {isRegister ? '註冊並開始' : '登入'}
+                {OFFLINE_BUILD ? '使用本機資料開始' : isRegister ? '註冊並開始' : '登入'}
               </button>
             </div>
-            {isRegister && (
+            {!OFFLINE_BUILD && isRegister && (
               <p style={{ fontSize: 12, color: '#8a8070', textAlign: 'center' }}>
                 註冊後即可開始新遊戲，遊戲進度可隨時保存
               </p>
             )}
-            {!isRegister && !isForLoad && (
+            {!OFFLINE_BUILD && !isRegister && !isForLoad && (
               <p style={{ fontSize: 12, color: '#8a8070', textAlign: 'center', cursor: 'pointer' }}
                 onClick={() => { transitionTo('register'); setError(''); }}
               >
@@ -593,6 +618,8 @@ export default function HomePage() {
 
   // ===== LOAD SAVE VIEW =====
   if (view === 'load-save') {
+    const displayedSaves = OFFLINE_BUILD ? offlineSaves : (savesQuery.data || []);
+    const savesLoading = OFFLINE_BUILD ? false : savesQuery.isLoading;
     return (
       <div style={bgStyle}>
         <MenuBackground />
@@ -603,11 +630,11 @@ export default function HomePage() {
             <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>讀取存檔</h1>
           </div>
           <div style={{ width: 500, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {savesQuery.isLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
-            {savesQuery.data && savesQuery.data.length === 0 && (
+            {savesLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
+            {displayedSaves.length === 0 && (
               <div style={{ color: '#8a8070', textAlign: 'center' }}>暫無存檔</div>
             )}
-            {savesQuery.data?.map((save: any) => {
+            {displayedSaves.map((save: any) => {
               const saveEra = getEraConfig(save.era);
               return (
               <div

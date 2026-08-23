@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const { mockUseGame } = vi.hoisted(() => ({ mockUseGame: vi.fn() }));
@@ -107,5 +107,26 @@ describe('MobileStrategicHud 高風險命令確認', () => {
     view.rerender(<MobileStrategicHud commandTargetId="an-city" onClearCommandTarget={vi.fn()} />);
     expect(screen.getByText(/目的地：/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '出征' })).not.toHaveProperty('disabled', true);
+  });
+
+  it('可在更多選單直接調整介面大小，不改變地圖與命令流程', () => {
+    const dispatch = vi.fn();
+    const onInterfaceScaleChange = vi.fn();
+    mockUseGame.mockReturnValue({
+      dispatch,
+      state: {
+        playerFactionId: 'qi', selectedArmyId: null, phase: 'playing', gameSpeed: 1, logs: [], battles: {}, activePolicies: {},
+        factions: { qi: { id: 'qi', name: '大祁', color: '#315888', food: 12000, troops: 5000, cities: ['qi-city'], allies: [], atWarWith: [], capital: 'qi-city' } },
+        cities: { 'qi-city': { id: 'qi-city', name: '倉見府', factionId: 'qi' } }, armies: {},
+      },
+    });
+
+    const view = render(<MobileStrategicHud commandTargetId={null} onClearCommandTarget={vi.fn()} interfaceScale={90} onInterfaceScaleChange={onInterfaceScaleChange} />);
+    fireEvent.click(within(view.container).getByRole('button', { name: /更多/ }));
+    expect(within(view.container).getByText('介面大小')).toBeTruthy();
+    const slider = within(view.container).getByRole('slider', { name: '調整行動介面大小' });
+    fireEvent.change(slider, { target: { value: '85' } });
+    expect(onInterfaceScaleChange).toHaveBeenCalledWith(85);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });

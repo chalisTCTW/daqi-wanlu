@@ -1,6 +1,7 @@
 export const MUSIC_VOLUME_STORAGE_KEY = 'daqi-music-volume';
 export const MUSIC_VOLUME_CHANGE_EVENT = 'daqi:music-volume-change';
 export const FONT_SCALE_STORAGE_KEY = 'daqi-font-scale';
+export const MOBILE_UI_SCALE_STORAGE_KEY = 'daqi-mobile-ui-scale';
 
 export function clampPreference(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -23,6 +24,11 @@ export function readMusicVolume(): number {
 
 export function readFontScale(): number {
   return readStoredNumber(FONT_SCALE_STORAGE_KEY, 100, 85, 130);
+}
+
+/** 行動戰略控制層的縮放；保留地圖尺寸與手勢，僅調整介面密度。 */
+export function readMobileUiScale(): number {
+  return readStoredNumber(MOBILE_UI_SCALE_STORAGE_KEY, 100, 80, 110);
 }
 
 export function saveNumberPreference(key: string, value: number): void {

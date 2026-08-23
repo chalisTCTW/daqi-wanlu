@@ -7,6 +7,8 @@ import { CharacterCodexPanel } from './CharacterCodexPanel';
 type MobileStrategicHudProps = {
   commandTargetId: string | null;
   onClearCommandTarget: () => void;
+  interfaceScale?: number;
+  onInterfaceScaleChange?: (scale: number) => void;
 };
 
 type DrawerName = 'status' | 'menu' | null;
@@ -23,7 +25,7 @@ const actionButtonStyle: React.CSSProperties = {
   letterSpacing: '0.04em',
 };
 
-export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: MobileStrategicHudProps) {
+export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, interfaceScale = 100, onInterfaceScaleChange = () => {} }: MobileStrategicHudProps) {
   const { state, dispatch } = useGame();
   const [drawer, setDrawer] = useState<DrawerName>(null);
   const [pendingCommand, setPendingCommand] = useState<'deploy' | 'attack' | 'supply' | null>(null);
@@ -186,6 +188,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
                 {recentLogs.length > 0 ? recentLogs.map((log) => <p key={log.id} className={log.type === 'war' ? 'is-war' : ''}>{log.text}</p>) : <p className="mobile-empty">天下太平，尚無戰報或外交來函。</p>}
               </div>
             ) : (
+              <>
               <div className="mobile-menu-grid">
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'jifu' }); setDrawer(null); }}>稷府外交</button>
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'policy' }); setDrawer(null); }}>政策律令</button>
@@ -193,6 +196,12 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget }: Mo
                 <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'bureau' }); setDrawer(null); }}>計府建設</button>
                 <button style={actionButtonStyle} onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲史錄</button>
               </div>
+              <label className="mobile-ui-scale-control">
+                <span>介面大小 <b>{interfaceScale}%</b></span>
+                <input aria-label="調整行動介面大小" type="range" min="80" max="110" step="5" value={interfaceScale} onChange={(event) => onInterfaceScaleChange(Number(event.target.value))} />
+                <small>縮小可讓控制列與彈窗保留更多空間；地圖縮放不受影響。</small>
+              </label>
+              </>
             )}
           </section>
         </div>

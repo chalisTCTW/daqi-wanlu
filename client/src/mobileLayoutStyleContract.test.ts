@@ -25,4 +25,14 @@ describe('行動戰略版可讀性與觸控尺寸契約', () => {
     expect(css).toContain('.mobile-battle-report-card button { min-height: 44px !important;');
     expect(css).toContain('.home-setting-field > span, .home-setting-field legend { color: #fff0cd; font-size: 16px; font-weight: 900; }');
   });
+
+  it('支援 80–110% 的持久化行動縮放，並讓低高度橫向的面板與首頁可捲動、不裁切', () => {
+    expect(css).toContain('--daqi-mobile-ui-scale: 1;');
+    expect(css).toContain('.game-ui-scale-layer--mobile {');
+    expect(css).toContain('max-height: calc(100dvh - 150px);');
+    expect(css).toContain('.mobile-command-confirm-card { width: min(510px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;');
+    expect(css).toContain('@media (max-height: 420px) and (orientation: landscape)');
+    expect(css).toContain('.home-primary-actions .ancient-button { min-height: 40px;');
+    expect(css).toContain('env(safe-area-inset-right)');
+  });
 });

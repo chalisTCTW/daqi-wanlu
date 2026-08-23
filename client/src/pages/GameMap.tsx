@@ -14,6 +14,7 @@ import { CapitalPanel } from '../components/game/CapitalPanel';
 import { MobileStrategicHud } from '../components/game/MobileStrategicHud';
 import { MobileCitySummary } from '../components/game/MobileCitySummary';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
+import { MOBILE_UI_SCALE_STORAGE_KEY, readMobileUiScale, saveNumberPreference } from '../lib/mobilePreferences';
 
 /** 將既有使用者的舊版介面縮放偏好遷移至目前的 150% 可讀性基準。 */
 export function resolveGameUiScale(savedValue: string | null): number {
@@ -471,6 +472,7 @@ export default function GameMap() {
       return 150;
     }
   });
+  const [mobileUiScale, setMobileUiScale] = useState(readMobileUiScale);
   // 觸控縮放狀態
   const [touchState, setTouchState] = useState<{ distance: number; scale: number; midX: number; midY: number } | null>(null);
 
@@ -500,6 +502,12 @@ export default function GameMap() {
   useEffect(() => {
     setMobileCityDetailOpen(false);
   }, [state.selectedNodeId]);
+
+  useEffect(() => {
+    const normalizedScale = Math.min(110, Math.max(80, mobileUiScale));
+    document.documentElement.style.setProperty('--daqi-mobile-ui-scale', String(normalizedScale / 100));
+    saveNumberPreference(MOBILE_UI_SCALE_STORAGE_KEY, normalizedScale);
+  }, [mobileUiScale]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button === 0) {
@@ -1624,15 +1632,15 @@ export default function GameMap() {
       </div>
 
       <div
-        className="game-ui-scale-layer"
+        className={`game-ui-scale-layer${isStrategicLayout ? ' game-ui-scale-layer--mobile' : ''}`}
         style={{
-          '--game-ui-scale': isStrategicLayout ? 1 : uiScale / 100,
-          width: isStrategicLayout ? '100%' : `calc(100% / ${uiScale / 100})`,
-          height: isStrategicLayout ? '100%' : `calc(100% / ${uiScale / 100})`,
+          '--game-ui-scale': isStrategicLayout ? mobileUiScale / 100 : uiScale / 100,
+          width: `calc(100% / ${isStrategicLayout ? mobileUiScale / 100 : uiScale / 100})`,
+          height: `calc(100% / ${isStrategicLayout ? mobileUiScale / 100 : uiScale / 100})`,
         } as CSSProperties}
       >
       {isStrategicLayout ? (
-        <MobileStrategicHud commandTargetId={mobileCommandTargetId} onClearCommandTarget={() => setMobileCommandTargetId(null)} />
+        <MobileStrategicHud commandTargetId={mobileCommandTargetId} onClearCommandTarget={() => setMobileCommandTargetId(null)} interfaceScale={mobileUiScale} onInterfaceScaleChange={setMobileUiScale} />
       ) : (
         <TopBar />
       )}

@@ -5,7 +5,7 @@ import { ERAS, getEraConfig } from '../../../shared/gameData';
 import FactionSelect from './FactionSelect';
 import PrologueSequence from '../components/PrologueSequence';
 import { clearPendingSaveLoad, consumeInterruptedSaveLoad, LOAD_FAILURE_MESSAGE, markPendingSaveLoad, parseLoadableGameSnapshot } from '../lib/saveLoadGuard';
-import { FONT_SCALE_STORAGE_KEY, MUSIC_VOLUME_CHANGE_EVENT, MUSIC_VOLUME_STORAGE_KEY, readFontScale, readMusicVolume, saveNumberPreference } from '../lib/mobilePreferences';
+import { FONT_SCALE_STORAGE_KEY, MOBILE_UI_SCALE_STORAGE_KEY, MUSIC_VOLUME_CHANGE_EVENT, MUSIC_VOLUME_STORAGE_KEY, readFontScale, readMobileUiScale, readMusicVolume, saveNumberPreference } from '../lib/mobilePreferences';
 import { OFFLINE_BUILD, listOfflineSaves, loadOfflineGame, saveOfflineProfile, type OfflineSaveRecord } from '../lib/offlineStorage';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 
@@ -77,6 +77,7 @@ export default function HomePage() {
   const [showSettings, setShowSettings] = useState(false);
   const [showNews, setShowNews] = useState(false);
   const [fontScale, setFontScale] = useState(readFontScale);
+  const [mobileUiScale, setMobileUiScale] = useState(readMobileUiScale);
   const [musicVolume, setMusicVolume] = useState(readMusicVolume);
   const [offlineSaves, setOfflineSaves] = useState<OfflineSaveRecord[]>(() => OFFLINE_BUILD ? listOfflineSaves() : []);
 
@@ -92,6 +93,12 @@ export default function HomePage() {
     document.documentElement.style.setProperty('--daqi-font-scale', String(normalizedScale / 100));
     saveNumberPreference(FONT_SCALE_STORAGE_KEY, normalizedScale);
   }, [fontScale]);
+
+  useEffect(() => {
+    const normalizedScale = Math.min(110, Math.max(80, mobileUiScale));
+    document.documentElement.style.setProperty('--daqi-mobile-ui-scale', String(normalizedScale / 100));
+    saveNumberPreference(MOBILE_UI_SCALE_STORAGE_KEY, normalizedScale);
+  }, [mobileUiScale]);
 
   useEffect(() => {
     const normalizedVolume = Math.min(1, Math.max(0, musicVolume));
@@ -249,14 +256,14 @@ export default function HomePage() {
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: cloudVisible && pendingView === null ? 'cloudOpen 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards' : 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
         <div style={overlayStyle} className="panel-fade-in">
-          <div style={{ textAlign: 'center', marginBottom: 60, padding: '18px 36px 14px', borderTop: '1px solid rgba(240,208,96,0.45)', borderBottom: '1px solid rgba(240,208,96,0.35)', boxShadow: '0 0 28px rgba(15,25,50,0.36)' }}>
+          <div className="home-title-block" style={{ textAlign: 'center', marginBottom: 60, padding: '18px 36px 14px', borderTop: '1px solid rgba(240,208,96,0.45)', borderBottom: '1px solid rgba(240,208,96,0.35)', boxShadow: '0 0 28px rgba(15,25,50,0.36)' }}>
             <div style={{ fontSize: 11, color: '#d5bb72', letterSpacing: '0.5em', marginBottom: 8, paddingLeft: '0.5em' }}>卷 一 · 天 命 青 龍</div>
             <h1 style={{ ...titleStyle, fontSize: 'clamp(37px, 5vw, 64px)', lineHeight: 1.12, letterSpacing: '0.2em', paddingLeft: '0.2em', margin: 0, background: 'linear-gradient(180deg, #fffde2 0%, #fff08c 48%, #d6a845 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'brightness(1.2)', textShadow: 'none' }}>大祁萬年錄 風起倉見</h1>
             <div style={{ marginTop: 12, fontSize: 13, color: '#d7c18a', letterSpacing: '0.34em', paddingLeft: '0.34em', fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
               天 下 紛 爭　·　六 雄 並 起
             </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+          <div className="home-primary-actions" style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
             <button
               style={buttonStyle}
               className="ancient-button"
@@ -307,6 +314,11 @@ export default function HomePage() {
                   <span>字體大小 <b>{fontScale}%</b></span>
                   <input type="range" min="85" max="130" step="5" value={fontScale} onChange={(event) => setFontScale(Number(event.target.value))} />
                   <small>此設定會保留在目前裝置，讓行動版文字能依閱讀需求調整。</small>
+                </label>
+                <label className="home-setting-field">
+                  <span>行動介面大小 <b>{mobileUiScale}%</b></span>
+                  <input aria-label="調整行動介面大小" type="range" min="80" max="110" step="5" value={mobileUiScale} onChange={(event) => setMobileUiScale(Number(event.target.value))} />
+                  <small>縮小時會保留地圖手勢範圍，僅提高橫向控制列、彈窗與按鈕的可視空間。預設為 100%。</small>
                 </label>
                 <label className="home-setting-field">
                   <span>音樂音量 <b>{Math.round(musicVolume * 100)}%</b></span>

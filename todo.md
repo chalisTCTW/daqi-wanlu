@@ -1137,3 +1137,10 @@
 - [x] 實作離線啟動、離線新局、離線存讀檔、離線圖鑑／靈蘊與匯出備份，不對雲端 API 發出必要遊戲請求
 - [x] 建立 Capacitor Android 專案、橫向畫面設定、離線 Web 資產同步與可重現 APK 建置指令
 - [x] 產出 APK 並以無網路驗證首頁背景、序章、教學、地圖圖示、人物肖像、音樂與字型
+
+## Xcode 直裝 iPad 的完整離線 iOS 測試版
+- [x] 盤點 Android 離線包、Capacitor 設定與原始媒體樹，確認可移植至 iOS WebView
+- [x] 建立可在 macOS Xcode 開啟的 Capacitor iOS 專案與離線 Web 資產同步設定
+- [x] 固定 iPad 橫向、關閉非必要網路權限並檢查本機資料與離線媒體均納入 iOS bundle
+- [x] 撰寫以 Apple ID 在 Xcode 直接簽署、安裝至 iPad 與飛航模式驗收的操作指南
+- [x] 打包 iOS 專案供下載，附上簽署前檢查與實體裝置驗收清單

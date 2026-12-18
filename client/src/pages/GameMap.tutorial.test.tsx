@@ -28,10 +28,10 @@ function buildTutorialOverlayState(overrides: Record<string, unknown> = {}) {
 
 describe('Phase 47 教學覆蓋層介面', () => {
   it('將既有使用者的 100% 介面偏好遷移至 150%，並保留更大的手動選擇', () => {
-    expect(resolveGameUiScale('100')).toBe(150);
-    expect(resolveGameUiScale('75')).toBe(150);
-    expect(resolveGameUiScale('175')).toBe(175);
-    expect(resolveGameUiScale(null)).toBe(150);
+    expect(resolveGameUiScale('100')).toBe(100);
+    expect(resolveGameUiScale('75')).toBe(100);
+    expect(resolveGameUiScale('125')).toBe(125);
+    expect(resolveGameUiScale(null)).toBe(100);
   });
 
   it('開局選單呈現五項教學，且可關閉或開始指定任務', () => {

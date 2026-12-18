@@ -4,16 +4,25 @@ import { GAME_CONSTANTS } from '../../../../shared/gameData';
 
 export function getWarLogColor(log: { type: string; text: string }, playerFactionName: string): string {
   if (log.type === 'war') {
-    return log.text.includes(playerFactionName) || log.text.includes('我方') ? '#f2cf62' : '#f2efe3';
+    return log.text.includes(playerFactionName) || log.text.includes('我方') ? '#a8362a' : '#2b241b';
   }
-  return log.type === 'diplo' ? '#6aa4ca' : '#c4b89a';
+  if (log.type === 'diplo' || log.type === 'diplomacy' || log.type === 'alliance' || log.type === 'peace' || log.type === 'passage') return '#2f4a7a';
+  return '#5a4a36';
 }
+
+const LOG_FILTERS: { id: 'all' | 'war' | 'diplo' | 'domestic'; label: string; match: (type: string) => boolean }[] = [
+  { id: 'all', label: '全部', match: () => true },
+  { id: 'war', label: '戰事', match: (t) => t === 'war' },
+  { id: 'diplo', label: '外交', match: (t) => ['diplo', 'diplomacy', 'alliance', 'peace', 'passage'].includes(t) },
+  { id: 'domestic', label: '內政', match: (t) => ['info', 'build', 'policy', 'training'].includes(t) },
+];
 
 // ============ 左側拉出選單：政策進度 + 天下大事 ============
 export function SidePanels() {
   const { state, dispatch } = useGame();
-  const [progressOpen, setProgressOpen] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [tab, setTab] = useState<'log' | 'progress'>('log');
+  const [filter, setFilter] = useState<'all' | 'war' | 'diplo' | 'domestic'>('all');
 
   // 收集所有進行中的政策
   const projects: { name: string; progress: number; remaining: string }[] = [];
@@ -99,168 +108,49 @@ export function SidePanels() {
     projects.push({ name: `政策執行中`, progress: p.progress, remaining: `${remaining}個月` });
   });
 
-  // 天下大事：只顯示 war 和 diplo
-  const recentLogs = state.logs
-    .filter(log => log.type === 'war' || log.type === 'diplo')
-    .slice(-10)
-    .reverse();
-
+  const activeFilter = LOG_FILTERS.find((f) => f.id === filter) || LOG_FILTERS[0];
+  const recentLogs = state.logs.filter(log => activeFilter.match(log.type)).slice(-40).reverse();
   const playerFactionName = state.playerFactionId ? (state.factions[state.playerFactionId]?.name || '我方') : '我方';
-  const panelWidth = 280;
-  const tabWidth = 36;
-  const contentWidth = panelWidth - tabWidth;
-
   return (
-    <>
-      {/* ============ 政策進度拉出選單 ============ */}
-      <div style={{
-        position: 'absolute',
-        left: 0,
-        top: 60,
-        zIndex: 100,
-        display: 'flex',
-        flexDirection: 'row',
-        transform: progressOpen ? 'translateX(0)' : `translateX(-${contentWidth}px)`,
-        transition: 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1)',
-        fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-      }}>
-        {/* 選單內容（在左） */}
-        <div style={{
-          width: contentWidth,
-          background: 'rgba(15,15,25,0.95)',
-          border: '1px solid #c4a35a44',
-          borderRight: 'none',
-          borderRadius: '8px 0 0 8px',
-          padding: 12,
-          overflowY: 'auto',
-          maxHeight: '60vh',
-          backdropFilter: 'blur(8px)',
-        }}>
-          <div style={{ marginBottom: 10 }}>
-            <span style={{ color: '#c4a35a', fontSize: 14, fontWeight: 'bold' }}>政策進度</span>
+    <section className={`hud-plate hud-chronicle${collapsed ? ' is-collapsed' : ''}`} aria-label="天下大事與政策進度">
+      <header className="hud-chronicle-head">
+        <div role="tablist" aria-label="紀錄">
+          <button type="button" role="tab" aria-selected={tab === 'log'} onClick={() => { setTab('log'); setCollapsed(false); }}>天下大事</button>
+          <button type="button" role="tab" aria-selected={tab === 'progress'} onClick={() => { setTab('progress'); setCollapsed(false); }}>
+            政策進度{projects.length > 0 ? `（${projects.length}）` : ''}
+          </button>
+        </div>
+        <button type="button" className="hud-chronicle-toggle" aria-label={collapsed ? '展開紀錄' : '收合紀錄'} aria-expanded={!collapsed} onClick={() => setCollapsed((v) => !v)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={collapsed ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>
+        </button>
+      </header>
+      {!collapsed && tab === 'log' && (
+        <>
+          <div className="hud-chronicle-filters" role="group" aria-label="篩選">
+            {LOG_FILTERS.map((f) => (
+              <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+            ))}
           </div>
-          {projects.length === 0 && (
-            <div style={{ color: '#5a5040', fontSize: 12, textAlign: 'center', padding: '8px 0' }}>目前無進行中政策</div>
-          )}
+          <ol className="hud-chronicle-list">
+            {recentLogs.length === 0 && <li className="is-empty">天下太平</li>}
+            {recentLogs.map(log => (
+              <li key={log.id} style={{ color: getWarLogColor(log, playerFactionName) }}>{log.text}</li>
+            ))}
+          </ol>
+        </>
+      )}
+      {!collapsed && tab === 'progress' && (
+        <ol className="hud-chronicle-list">
+          {projects.length === 0 && <li className="is-empty">目前無進行中政策</li>}
           {projects.map((p, i) => (
-            <div key={i} style={{ marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#a0a0b0', marginBottom: 3 }}>
-                <span>{p.name}</span>
-                <span style={{ color: '#8a8070' }}>{p.remaining}</span>
-              </div>
-              <div style={{ width: '100%', height: 5, background: 'rgba(0,0,0,0.5)', borderRadius: 3, overflow: 'hidden' }}>
-                <div style={{
-                  width: `${p.progress}%`,
-                  height: '100%',
-                  background: 'linear-gradient(90deg, #fbbf24, #f59e0b)',
-                  borderRadius: 3,
-                  transition: 'width 0.3s ease',
-                }} />
-              </div>
-            </div>
+            <li key={i} className="hud-progress">
+              <div><span>{p.name}</span><span>{p.remaining}</span></div>
+              <div className="hud-progress-bar"><div style={{ width: `${Math.max(0, Math.min(100, p.progress))}%` }} /></div>
+            </li>
           ))}
-        </div>
-        {/* 拉出標籤（在右，始終可見） */}
-        <div
-          onClick={() => setProgressOpen(!progressOpen)}
-          style={{
-            width: tabWidth,
-            background: 'rgba(15,15,25,0.92)',
-            border: '1px solid #c4a35a44',
-            borderLeft: 'none',
-            borderRadius: '0 6px 6px 0',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '12px 4px',
-            writingMode: 'vertical-rl',
-            color: '#c4a35a',
-            fontSize: 13,
-            fontWeight: 'bold',
-            letterSpacing: '0.15em',
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          <span style={{ writingMode: 'horizontal-tb', fontSize: 11 }}>{progressOpen ? '收' : '展'}</span>
-          <span>政策進度</span>
-          {projects.length > 0 && (
-            <span style={{ background: '#f59e0b', color: '#000', borderRadius: '50%', width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, writingMode: 'horizontal-tb' }}>{projects.length}</span>
-          )}
-        </div>
-      </div>
-
-      {/* ============ 天下大事拉出選單 ============ */}
-      <div style={{
-        position: 'absolute',
-        left: 0,
-        top: 155,
-        zIndex: 100,
-        display: 'flex',
-        flexDirection: 'row',
-        transform: logOpen ? 'translateX(0)' : `translateX(-${contentWidth}px)`,
-        transition: 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1)',
-        fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-      }}>
-        {/* 選單內容（在左） */}
-        <div style={{
-          width: contentWidth,
-          background: 'rgba(10,10,20,0.95)',
-          border: '1px solid #c4a35a33',
-          borderRight: 'none',
-          borderRadius: '8px 0 0 8px',
-          padding: 12,
-          overflowY: 'auto',
-          maxHeight: '40vh',
-          backdropFilter: 'blur(8px)',
-        }}>
-          <div style={{ color: '#c4a35a', fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>天下大事</div>
-          {recentLogs.length === 0 && (
-            <div style={{ color: '#5a5040', fontSize: 11 }}>天下太平</div>
-          )}
-          {recentLogs.map(log => (
-            <div key={log.id} style={{
-              color: getWarLogColor(log, playerFactionName),
-              fontSize: 11,
-              marginBottom: 4,
-              padding: '2px 0',
-              borderBottom: '1px solid #ffffff08',
-            }}>
-              {log.text}
-            </div>
-          ))}
-        </div>
-        {/* 拉出標籤（在右，始終可見） */}
-        <div
-          onClick={() => setLogOpen(!logOpen)}
-          style={{
-            width: tabWidth,
-            background: 'rgba(10,10,20,0.92)',
-            border: '1px solid #c4a35a33',
-            borderLeft: 'none',
-            borderRadius: '0 6px 6px 0',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '12px 4px',
-            writingMode: 'vertical-rl',
-            color: '#c4a35a',
-            fontSize: 13,
-            fontWeight: 'bold',
-            letterSpacing: '0.15em',
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          <span style={{ writingMode: 'horizontal-tb', fontSize: 11 }}>{logOpen ? '收' : '展'}</span>
-          <span>天下大事</span>
-        </div>
-      </div>
-    </>
+        </ol>
+      )}
+    </section>
   );
 }
 

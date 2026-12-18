@@ -248,8 +248,8 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
 
     expect(report.text).toContain('殷氏鶴島的文軍2000人');
     expect(report.text).toContain('大祁的倉見');
-    expect(getWarLogColor(report, '大祁')).toBe('#f2cf62');
-    expect(getWarLogColor(report, '安氏')).toBe('#f2efe3');
+    expect(getWarLogColor(report, '大祁')).toBe('#a8362a');
+    expect(getWarLogColor(report, '安氏')).toBe('#2b241b');
   });
 
   it('關隘攻破戰報應以核心格式明示守方、關隘與攻方', () => {
@@ -292,8 +292,8 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
     expect(resolved.passes.pass.factionId).toBe('attacker');
     expect(resolved.passes.pass.durability).toBe(100);
     expect(report.text).toBe('大祁的高月關被安氏攻破！');
-    expect(getWarLogColor(report, '大祁')).toBe('#f2cf62');
-    expect(getWarLogColor(report, '蒼狼')).toBe('#f2efe3');
+    expect(getWarLogColor(report, '大祁')).toBe('#a8362a');
+    expect(getWarLogColor(report, '蒼狼')).toBe('#2b241b');
   });
 
   it('中央駐軍查詢應同時供一般城池與圍城狀態使用，且排除行軍中的軍隊', () => {

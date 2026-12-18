@@ -4,7 +4,7 @@ import { CITY_BUILD_DISTANCE_UNIT, GAME_CONSTANTS, MAP_NODES } from '../../../..
 
 type BuildMode = 'none' | 'farm' | 'city' | 'road' | 'pass';
 
-export function BuildToolbar() {
+export function BuildToolbar({ visible = true, mobile = false }: { visible?: boolean; mobile?: boolean } = {}) {
   const { state, dispatch } = useGame();
   const [buildMode, setBuildMode] = useState<BuildMode>('none');
   const [roadFrom, setRoadFrom] = useState<string | null>(null);
@@ -126,8 +126,10 @@ export function BuildToolbar() {
     (window as any).__buildModeMapClickHandler = null;
   }
 
-  const modeButton = (mode: BuildMode, label: string, icon: string, cost: string, affordable: boolean) => (
+  const modeButton = (mode: BuildMode, label: string, cost: string, affordable: boolean) => (
     <button
+      type="button"
+      aria-pressed={buildMode === mode}
       onClick={() => {
         if (buildMode === mode) {
           setBuildMode('none');
@@ -147,66 +149,24 @@ export function BuildToolbar() {
         }
       }}
       disabled={!affordable && buildMode !== mode}
-      style={{
-        padding: '6px 10px',
-        background: buildMode === mode ? '#3a3a4e' : affordable ? '#1a1a2e' : '#111',
-        border: buildMode === mode ? '1px solid #c4a35a' : '1px solid #333',
-        borderRadius: 4,
-        color: buildMode === mode ? '#c4a35a' : affordable ? '#8a8070' : '#444',
-        cursor: 'pointer',
-        fontSize: 11,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 2,
-        minWidth: 60,
-      }}
+      className="hud-build-button"
     >
-      <span style={{ fontSize: 16 }}>{icon}</span>
       <span>{label}</span>
-      <span style={{ fontSize: 9, color: '#5a5040' }}>{cost}</span>
+      <small>{cost}</small>
     </button>
   );
 
   return (
     <>
-      <div style={{
-        position: 'absolute',
-        bottom: 20,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        display: 'flex',
-        gap: 8,
-        padding: '8px 12px',
-        background: 'rgba(10,10,20,0.9)',
-        border: '1px solid #c4a35a44',
-        borderRadius: 8,
-        zIndex: 90,
-        backdropFilter: 'blur(8px)',
-        fontFamily: "'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
-      }}>
-        {modeButton('farm', '農田', '田', `糧${GAME_CONSTANTS.FARM_NEW_COST}`, canAfford(GAME_CONSTANTS.FARM_NEW_COST, 0))}
-        {modeButton('city', '城池', '城', `糧${GAME_CONSTANTS.CITY_NEW_COST_FOOD}+兵${GAME_CONSTANTS.CITY_NEW_COST_TROOPS}`, canAfford(GAME_CONSTANTS.CITY_NEW_COST_FOOD, GAME_CONSTANTS.CITY_NEW_COST_TROOPS))}
-        {modeButton('road', '道路', '路', `糧${GAME_CONSTANTS.ROAD_COST_FOOD}+兵${GAME_CONSTANTS.ROAD_COST_TROOPS}`, canAfford(GAME_CONSTANTS.ROAD_COST_FOOD, GAME_CONSTANTS.ROAD_COST_TROOPS))}
-        {modeButton('pass', '關隘', '關', `兵${GAME_CONSTANTS.PASS_NEW_COST_TROOPS}+糧${GAME_CONSTANTS.PASS_NEW_COST_FOOD}`, canAfford(GAME_CONSTANTS.PASS_NEW_COST_FOOD, GAME_CONSTANTS.PASS_NEW_COST_TROOPS))}
-        {statusMsg && (
-          <div style={{
-            position: 'absolute',
-            top: -28,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            whiteSpace: 'nowrap',
-            background: 'rgba(10,10,20,0.95)',
-            color: '#c4a35a',
-            padding: '4px 12px',
-            borderRadius: 4,
-            fontSize: 11,
-            border: '1px solid #c4a35a44',
-          }}>
-            {statusMsg}
-          </div>
-        )}
-      </div>
+      {(visible || buildMode !== 'none') && (
+        <div className={`hud-plate hud-build${mobile ? ' is-mobile' : ''}`} role="toolbar" aria-label="營建">
+          {modeButton('farm', '農田', `糧${GAME_CONSTANTS.FARM_NEW_COST}`, canAfford(GAME_CONSTANTS.FARM_NEW_COST, 0))}
+          {modeButton('city', '城池', `糧${GAME_CONSTANTS.CITY_NEW_COST_FOOD}+兵${GAME_CONSTANTS.CITY_NEW_COST_TROOPS}`, canAfford(GAME_CONSTANTS.CITY_NEW_COST_FOOD, GAME_CONSTANTS.CITY_NEW_COST_TROOPS))}
+          {modeButton('road', '道路', `糧${GAME_CONSTANTS.ROAD_COST_FOOD}+兵${GAME_CONSTANTS.ROAD_COST_TROOPS}`, canAfford(GAME_CONSTANTS.ROAD_COST_FOOD, GAME_CONSTANTS.ROAD_COST_TROOPS))}
+          {modeButton('pass', '關隘', `兵${GAME_CONSTANTS.PASS_NEW_COST_TROOPS}+糧${GAME_CONSTANTS.PASS_NEW_COST_FOOD}`, canAfford(GAME_CONSTANTS.PASS_NEW_COST_FOOD, GAME_CONSTANTS.PASS_NEW_COST_TROOPS))}
+          {statusMsg && <div className="hud-plate hud-build-status" role="status">{statusMsg}</div>}
+        </div>
+      )}
 
       {/* 建造城鎮確認彈窗 */}
       {pendingCityPos && (

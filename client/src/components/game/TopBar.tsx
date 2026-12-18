@@ -1,4 +1,5 @@
 import { useGame } from '../../contexts/GameContext';
+import { mapColorFor, sealTextColor } from './MapLayers';
 import { GAME_CONSTANTS, getEraConfig } from '../../../../shared/gameData';
 import {
   formatK,
@@ -15,29 +16,26 @@ import { CharacterCodexPanel } from './CharacterCodexPanel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-// ============ 單色簡約線條 SVG 圖示 ============
-const IconGrain = () => (
-  <span className="line-icon" style={{ color: '#d4a85a' }}>
-    <svg viewBox="0 0 24 24"><path d="M12 2v20M12 6c-2 0-4 1-4 3M12 6c2 0 4 1 4 3M12 10c-2 0-4 1-4 3M12 10c2 0 4 1 4 3M12 14c-2 0-4 1-4 3M12 14c2 0 4 1 4 3" /></svg>
-  </span>
-);
-const IconShield = () => (
-  <span className="line-icon" style={{ color: '#c4c4d4' }}>
-    <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z" /></svg>
-  </span>
-);
-const IconPeople = () => (
-  <span className="line-icon" style={{ color: '#a0d4a0' }}>
-    <svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3" /><circle cx="16" cy="8" r="3" /><path d="M3 20c0-3 2-5 5-5s5 2 5 5M13 20c0-3 2-5 3-5s5 2 5 5" /></svg>
-  </span>
-);
-const IconHeart = () => (
-  <span className="line-icon" style={{ color: '#e88080' }}>
-    <svg viewBox="0 0 24 24"><path d="M12 21C8 17 3 13 3 8.5 3 6 5 4 7.5 4c1.8 0 3.2 1 4.5 2.5C13.3 5 14.7 4 16.5 4 19 4 21 6 21 8.5c0 4.5-5 8.5-9 12.5z" /></svg>
-  </span>
-);
+const CAPITAL_TABS: { id: 'court' | 'army' | 'academy' | 'bureau' | 'jifu' | 'policy' | 'royal'; label: string }[] = [
+  { id: 'court', label: '朝堂' },
+  { id: 'army', label: '軍府' },
+  { id: 'academy', label: '學府' },
+  { id: 'bureau', label: '計府' },
+  { id: 'jifu', label: '稷府' },
+  { id: 'policy', label: '政策' },
+  { id: 'royal', label: '宗府' },
+];
+const UI_SCALE_STEPS = [80, 90, 100, 110, 125, 150];
 
-export function TopBar() {
+export interface TopBarProps { uiScale?: number; onUiScaleChange?: (value: number) => void }
+
+export function TopBar(props: TopBarProps) {
+  const { state } = useGame();
+  if (!state.playerFactionId || !state.factions[state.playerFactionId]) return null;
+  return <TopBarInner {...props} />;
+}
+
+function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
   const { state, dispatch } = useGame();
   const latestStateRef = useRef(state);
   // 所有自動存檔串列化執行，確保較舊快照不會在較新的事件檢查點之後才寫入。
@@ -54,7 +52,7 @@ export function TopBar() {
   const [saveSuccess, setSaveSuccess] = useState('');
   const [pendingBackupImport, setPendingBackupImport] = useState<OfflineBackup | null>(null);
   const backupImportRef = useRef<HTMLInputElement | null>(null);
-  const [infoExpanded, setInfoExpanded] = useState(true);
+  const [systemOpen, setSystemOpen] = useState(false);
   const [showCodex, setShowCodex] = useState(false);
 
   if (!playerFaction) return null;
@@ -218,198 +216,95 @@ export function TopBar() {
     return () => clearInterval(interval);
   }, [state.phase]);
 
+  const eraConfig = getEraConfig(state.era);
+  const capitalName = playerFaction.capital ? state.cities[playerFaction.capital]?.name : undefined;
+  const warNames = playerFaction.atWarWith.map(id => state.factions[id]?.name).filter(Boolean);
+  const allyNames = playerFaction.allies.map(id => state.factions[id]?.name).filter(Boolean);
+  const situation = warNames.length > 0 ? `交戰：${warNames.join('、')}` : allyNames.length > 0 ? `同盟：${allyNames.join('、')}` : '天下太平';
+  const nationalPower = Math.round(playerFaction.nationalPower || 0);
+
   return (
-    <div
-      style={{
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 56,
-        background: 'linear-gradient(180deg, rgba(65,55,42,0.92) 0%, rgba(65,55,42,0.82) 100%)',
-        borderBottom: '1px solid #c4a35a66',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 20px',
-        zIndex: 100,
-        backdropFilter: 'blur(8px)',
-        fontFamily: "'EduLishu', 'Noto Serif TC', 'STKaiti', serif",
-      }}
-    >
-      {/* Left: Faction info (expandable) */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: '50%',
-            background: playerFaction.color,
-            border: '2px solid #c4a35a',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 16,
-            color: 'white',
-            fontWeight: 'bold',
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-            boxShadow: '0 0 8px ' + playerFaction.color + '44',
-            textShadow: '0 1px 2px rgba(0,0,0,0.8)',
-            flexShrink: 0,
-          }}
+    <>
+      <div className="hud-top-left">
+        <button
+          type="button"
+          className="hud-plate hud-nation"
+          aria-label={`${playerFaction.name}，開啟朝堂`}
+          onClick={() => dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'court' })}
         >
-          {shortName}
-        </div>
-        <div
-          onClick={() => setInfoExpanded(!infoExpanded)}
-          style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2 }}
-        >
-          <div className="text-3d" style={{ color: '#ffffff', fontSize: 15, fontWeight: 'bold', textShadow: '0 0 3px rgba(0,0,0,0.6)' }}>
-            {playerFaction.name} {infoExpanded ? '▼' : '▲'}
-          </div>
-          <div style={{ color: '#8a8070', fontSize: 12 }}>
-            城池 {playerFaction.cities.length} 座
-          </div>
-        </div>
-        {infoExpanded && (
-          <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginLeft: 8, padding: '4px 14px', background: 'rgba(30,28,22,0.6)', borderRadius: 6, border: '1px solid #c4a35a22' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="line-icon" style={{ color: '#e8d5b7', width: 16, height: 16 }}>
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M8 14c0 4 4 8 4 8s4-4 4-8" /></svg>
-              </span>
-              <div>
-                <div className="text-3d" style={{ color: '#e8d5b7', fontSize: 13, fontWeight: 'bold' }}>{monarchName}</div>
-                <div style={{ color: '#5a5040', fontSize: 10 }}>君主</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <IconPeople />
-              <div>
-                <div className="text-3d num-rounded" style={{ color: '#a0d4a0', fontSize: 13, fontWeight: 'bold' }}>{formatK(totalPopulation)}</div>
-                <div style={{ color: '#5a5040', fontSize: 10 }}>人口</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <IconGrain />
-              <div>
-                <div className="text-3d num-rounded" style={{ color: '#d4a85a', fontSize: 13, fontWeight: 'bold' }}>{formatK(Math.floor(playerFaction.food))}</div>
-                <div style={{ color: '#5a5040', fontSize: 10 }}>糧草</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <IconShield />
-              <div>
-                <div className="text-3d num-rounded" style={{ color: '#c4c4d4', fontSize: 13, fontWeight: 'bold' }}>{formatK(totalArmyTroops)} / {formatK(reserveTroops)}</div>
-                <div style={{ color: '#5a5040', fontSize: 10 }}>中央軍 / 預備兵</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <IconHeart />
-              <div>
-                <div className="text-3d" style={{ color: avgStability >= 70 ? '#4caf50' : avgStability >= 40 ? '#ff9800' : '#f44336', fontSize: 13, fontWeight: 'bold' }}>{avgStability}%</div>
-                <div style={{ color: '#5a5040', fontSize: 10 }}>穩定度</div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Center: Date */}
-      <div style={{ textAlign: 'center' }}>
-        <div className="text-3d" style={{ color: '#e8d5b7', fontSize: 19, fontWeight: 'bold', letterSpacing: '0.1em' }}>
-          公元 {state.gameYear}年 {state.gameMonth}月
-        </div>
-        <div style={{ color: '#5a5040', fontSize: 11, marginTop: 2 }}>
-          {state.phase === 'paused' ? '停 已暫停' : `${state.gameSpeed}倍速`}
+          <span className="hud-seal" style={{ background: mapColorFor(playerFaction.id, playerFaction.color), color: sealTextColor(playerFaction.id) }}>{shortName}</span>
+          <span className="hud-nation-text">
+            <strong>{playerFaction.name}</strong>
+            <small>君主 {monarchName}{capitalName ? ` · 都 ${capitalName}` : ''}</small>
+          </span>
+        </button>
+        <div className="hud-plate hud-stats" aria-label="國勢">
+          <div className="hud-stat"><span>糧草</span><strong>{formatK(Math.floor(playerFaction.food))}</strong></div>
+          <div className="hud-stat"><span>人口</span><strong>{formatK(totalPopulation)}</strong></div>
+          <div className="hud-stat"><span>中央軍／預備兵</span><strong>{formatK(totalArmyTroops)} / {formatK(reserveTroops)}</strong></div>
+          <div className="hud-stat"><span>穩定度</span><strong style={{ color: avgStability >= 70 ? undefined : avgStability >= 40 ? '#9a6a12' : '#a8362a' }}>{avgStability}%</strong></div>
+          <div className="hud-stat"><span>城池</span><strong>{playerFaction.cities.length}</strong></div>
+          <div className="hud-stat"><span>國力</span><strong>{nationalPower}</strong></div>
         </div>
       </div>
 
-      {/* Right: Court button + File Management + Allies/Wars */}
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        {/* Allies */}
-        {playerFaction.allies.length > 0 && (
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ color: '#4a9', fontSize: 13 }}>
-              盟：{playerFaction.allies.map(id => state.factions[id]?.name).join(', ')}
+      <div className="hud-top-right">
+        <div className="hud-plate hud-date">
+          <strong>{state.gameYear}年 {state.gameMonth}月</strong>
+          <small>{eraConfig.name} · {situation}</small>
+        </div>
+        <div className="hud-system">
+          <button type="button" className="hud-system-button" aria-haspopup="menu" aria-expanded={systemOpen} onClick={() => setSystemOpen((v) => !v)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            系統
+          </button>
+          {systemOpen && (
+            <div className="hud-plate hud-menu" role="menu" aria-label="系統選單">
+              <button type="button" role="menuitem" onClick={() => { setSystemOpen(false); setShowFileDialog(true); setFileDialogTab('save'); }}>管理檔案</button>
+              {onUiScaleChange && (
+                <label className="hud-menu-row">
+                  <span>介面大小</span>
+                  <select aria-label="介面大小" value={uiScale} onChange={(e) => onUiScaleChange(Number(e.target.value))}>
+                    {UI_SCALE_STEPS.map((step) => <option key={step} value={step}>{step}%</option>)}
+                  </select>
+                </label>
+              )}
+              <button type="button" role="menuitem" onClick={() => { setSystemOpen(false); if (confirm('確定返回首頁？未保存的進度將遺失')) { dispatch({ type: 'RETURN_TO_MENU' }); } }}>返回首頁</button>
             </div>
-          </div>
-        )}
-        {/* Wars */}
-        {playerFaction.atWarWith.length > 0 && (
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ color: '#e44', fontSize: 13 }}>
-              戰：{playerFaction.atWarWith.map(id => state.factions[id]?.name).join(', ')}
-            </div>
-          </div>
-        )}
-        <button
-          onClick={() => dispatch({ type: 'OPEN_CAPITAL_PANEL' })}
-          className="ancient-btn"
-          style={{
-            padding: '6px 14px',
-            color: '#c4a35a',
-            fontSize: 14,
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-            background: state.showCapitalPanel ? 'linear-gradient(180deg, rgba(70,55,35,0.9) 0%, rgba(50,38,22,0.95) 100%)' : undefined,
-          }}
-        >
-          進入都城
-        </button>
-        <button
-          onClick={() => setShowCodex(true)}
-          className="ancient-btn codex-entry-button"
-          style={{
-            padding: '6px 14px',
-            color: '#d9c179',
-            fontSize: 14,
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >
-          風雲史錄
-        </button>
-        <button
-          onClick={() => { setShowFileDialog(true); setFileDialogTab('save'); }}
-          className="ancient-btn"
-          style={{
-            padding: '6px 14px',
-            color: '#c4a35a',
-            fontSize: 14,
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >
-          管理檔案
-        </button>
-        <button
-          onClick={() => { if (confirm('確定返回首頁？未保存的進度將遺失')) { dispatch({ type: 'RETURN_TO_MENU' }); } }}
-          className="ancient-btn"
-          style={{
-            padding: '6px 14px',
-            color: '#8a8070',
-            fontSize: 14,
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >
-          返回
-        </button>
+          )}
+        </div>
       </div>
+
+      <nav className="hud-rail" aria-label="國政">
+        {CAPITAL_TABS.map((tab) => {
+          const active = Boolean(state.showCapitalPanel) && state.capitalPanelTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={active ? 'is-active' : undefined}
+              aria-pressed={active}
+              onClick={() => dispatch(active ? { type: 'CLOSE_CAPITAL_PANEL' } : { type: 'OPEN_CAPITAL_PANEL', tab: tab.id })}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+        <span className="hud-rail-rule" aria-hidden="true" />
+        <button type="button" className="codex-entry-button" aria-label={state.pendingCodexNotification ? '風雲史錄，有新收錄' : '風雲史錄'} onClick={() => setShowCodex(true)}>
+          史錄
+          {state.pendingCodexNotification && <span className="hud-dot" aria-hidden="true" />}
+        </button>
+      </nav>
 
       {showCodex && <CharacterCodexPanel state={state} onClose={() => setShowCodex(false)} onSummonSpirit={(entryId) => dispatch({ type: 'SUMMON_CODEX_SPIRIT', entryId })} />}
 
       {state.pendingCodexNotification && (
-        <div className="character-codex-notification" role="alert">
-          <span className="character-codex-notification-seal">秘</span>
-          <div>
-            <p>風雲史錄解鎖</p>
-            <strong>{state.pendingCodexNotification.title}</strong>
-            <span>{state.pendingCodexNotification.message}</span>
-          </div>
-          <button onClick={() => setShowCodex(true)}>閱覽</button>
-          <button
-            aria-label="確認圖鑑解鎖"
-            onClick={() => dispatch({ type: 'DISMISS_CODEX_NOTIFICATION' })}
-          >
-            確認
-          </button>
+        <div className="hud-plate hud-toast" role="status">
+          <span className="hud-toast-tag">史錄</span>
+          <span><strong>{state.pendingCodexNotification.title}</strong>　{state.pendingCodexNotification.message}</span>
+          <button type="button" onClick={() => setShowCodex(true)}>閱覽</button>
+          <button type="button" aria-label="確認圖鑑解鎖" onClick={() => dispatch({ type: 'DISMISS_CODEX_NOTIFICATION' })}>知悉</button>
         </div>
       )}
 
@@ -651,6 +546,6 @@ export function TopBar() {
           </div>
         </div>
       , document.body)}
-    </div>
+    </>
   );
 }

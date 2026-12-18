@@ -1,6 +1,6 @@
-import React, { useRef, useState, useEffect, useCallback, type CSSProperties } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo, type CSSProperties } from 'react';
 import { useGame, type TutorialId } from '../contexts/GameContext';
-import { MAP_NODES, ROADS, PASSES, FACTIONS, MAP_IMAGE, MAP_WIDTH, MAP_HEIGHT, GAME_CONSTANTS, getEraConfig, getEraTalents, getRoadWaypoints, TERRITORY_POLYGONS, VILLAGE_POSITIONS } from '../../../shared/gameData';
+import { MAP_NODES, ROADS, PASSES, FACTIONS, GAME_CONSTANTS, getEraConfig, getEraTalents, getRoadWaypoints, TERRITORY_POLYGONS, VILLAGE_POSITIONS } from '../../../shared/gameData';
 import { formatK } from '../lib/utils';
 import { CityPanel } from '../components/game/CityPanel';
 import { FarmPanel } from '../components/game/FarmPanel';
@@ -16,12 +16,14 @@ import { MobileCitySummary } from '../components/game/MobileCitySummary';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { MOBILE_UI_SCALE_STORAGE_KEY, readMobileUiScale, saveNumberPreference } from '../lib/mobilePreferences';
 import { media } from '../lib/media';
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH, displayOf, toDisplay, toGame } from '../lib/mapProjection';
+import { MAP_PALETTE, PoliticalOverlay, mapColorFor, placePlates, sealTextColor } from '../components/game/MapLayers';
 
 /** 將既有使用者的舊版介面縮放偏好遷移至目前的 150% 可讀性基準。 */
+export const GAME_UI_SCALE_STORAGE_KEY = 'ui-scale-v2';
 export function resolveGameUiScale(savedValue: string | null): number {
   const saved = Number(savedValue);
-  const validSteps = [50, 75, 100, 125, 150, 175, 200];
-  return validSteps.includes(saved) ? Math.max(saved, 150) : 150;
+  return [80, 90, 100, 110, 125, 150].includes(saved) ? saved : 100;
 }
 
 // Encounter Tactics Panel - allows player to choose up to 2 tactics
@@ -329,6 +331,20 @@ export function TutorialOverlay() {
 }
 
 // Desaturate a hex color by mixing it with gray (factor 0-1, lower = more desaturated)
+const DISPLAY_NODES: typeof MAP_NODES = Object.fromEntries(
+  Object.entries(MAP_NODES).map(([id, node]) => [id, { ...node, ...toDisplay(node.x, node.y) }]),
+) as typeof MAP_NODES;
+
+function dX(c?: { x?: number; y?: number } | null): number | undefined {
+  return c && typeof c.x === 'number' && typeof c.y === 'number' ? displayOf(c.x, c.y).x : undefined;
+}
+function dY(c?: { x?: number; y?: number } | null): number | undefined {
+  return c && typeof c.x === 'number' && typeof c.y === 'number' ? displayOf(c.x, c.y).y : undefined;
+}
+function displayWaypoints(from: string, to: string): [number, number][] {
+  return getRoadWaypoints(from, to).map(([wx, wy]) => { const p = displayOf(wx, wy); return [p.x, p.y] as [number, number]; });
+}
+
 function desaturateColor(hex: string, factor: number): string {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
@@ -461,6 +477,9 @@ export default function GameMap() {
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [mapMode, setMapMode] = useState<'terrain' | 'political'>('terrain');
+  const [buildOpen, setBuildOpen] = useState(false);
+  const changeUiScale = (value: number) => { setUiScale(value); try { localStorage.setItem(GAME_UI_SCALE_STORAGE_KEY, String(value)); } catch {} };
   const [selectedVillageId, setSelectedVillageId] = useState<string | null>(null);
   const [mobileCommandTargetId, setMobileCommandTargetId] = useState<string | null>(null);
   const [mobileCityDetailOpen, setMobileCityDetailOpen] = useState(false);
@@ -468,9 +487,9 @@ export default function GameMap() {
     try {
       // 既有預設為 75%，會使天下大事與都城等全域操作文字過小。
       // 保留玩家手動選擇的放大值，同時將舊版與預設的小於 150% 設定升級到新基準。
-      return resolveGameUiScale(localStorage.getItem('ui-scale'));
+      return resolveGameUiScale(localStorage.getItem(GAME_UI_SCALE_STORAGE_KEY));
     } catch {
-      return 150;
+      return 100;
     }
   });
   const [mobileUiScale, setMobileUiScale] = useState(readMobileUiScale);
@@ -482,8 +501,8 @@ export default function GameMap() {
     const fitMap = () => {
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
-      const scaleX = rect.width / MAP_WIDTH;
-      const scaleY = rect.height / MAP_HEIGHT;
+      const scaleX = rect.width / DISPLAY_WIDTH;
+      const scaleY = rect.height / DISPLAY_HEIGHT;
       const fitScale = Math.min(scaleX, scaleY) * 0.95;
       // 橫向手機不以「看見完整正方形底圖」為目標；預設放大至地圖約占七成可視寬度，
       // 讓城池、道路、部隊與戰線可讀，玩家仍可雙指縮放至完整天下圖。
@@ -491,8 +510,8 @@ export default function GameMap() {
       const initialScale = isStrategicLayout ? strategicInitialScale : fitScale;
       setScale(initialScale);
       setOffset({
-        x: (rect.width - MAP_WIDTH * initialScale) / 2,
-        y: (rect.height - MAP_HEIGHT * initialScale) / 2,
+        x: (rect.width - DISPLAY_WIDTH * initialScale) / 2,
+        y: (rect.height - DISPLAY_HEIGHT * initialScale) / 2,
       });
     };
     fitMap();
@@ -520,8 +539,8 @@ export default function GameMap() {
   const handleMouseMove = (e: React.MouseEvent) => {
     if (isDragging && containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
-      const mapW = MAP_WIDTH * scale;
-      const mapH = MAP_HEIGHT * scale;
+      const mapW = DISPLAY_WIDTH * scale;
+      const mapH = DISPLAY_HEIGHT * scale;
       // 限制偏移量：地圖不超出容器邊界
       const minX = rect.width - mapW;
       const minY = rect.height - mapH;
@@ -566,10 +585,10 @@ export default function GameMap() {
       const newDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       const delta = newDistance / touchState.distance;
       const rect = containerRef.current.getBoundingClientRect();
-      const fitScale = Math.min(rect.width / MAP_WIDTH, rect.height / MAP_HEIGHT) * 0.95;
+      const fitScale = Math.min(rect.width / DISPLAY_WIDTH, rect.height / DISPLAY_HEIGHT) * 0.95;
       const newScale = Math.max(fitScale, Math.min(3, touchState.scale * delta));
-      const mapW = MAP_WIDTH * newScale;
-      const mapH = MAP_HEIGHT * newScale;
+      const mapW = DISPLAY_WIDTH * newScale;
+      const mapH = DISPLAY_HEIGHT * newScale;
       const minX = rect.width - mapW;
       const minY = rect.height - mapH;
       let newX = offset.x;
@@ -583,8 +602,8 @@ export default function GameMap() {
       setTouchState({ distance: newDistance, scale: newScale, midX: (t1.clientX + t2.clientX) / 2, midY: (t1.clientY + t2.clientY) / 2 });
     } else if (e.touches.length === 1 && isDragging && containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
-      const mapW = MAP_WIDTH * scale;
-      const mapH = MAP_HEIGHT * scale;
+      const mapW = DISPLAY_WIDTH * scale;
+      const mapH = DISPLAY_HEIGHT * scale;
       const minX = rect.width - mapW;
       const minY = rect.height - mapH;
       let newX = e.touches[0].clientX - dragStart.x;
@@ -612,11 +631,11 @@ export default function GameMap() {
     const rect = containerRef.current.getBoundingClientRect();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
     // 縮放極限：最小不能小於 fitScale（整個地圖可見），最大 3 倍
-    const fitScale = Math.min(rect.width / MAP_WIDTH, rect.height / MAP_HEIGHT) * 0.95;
+    const fitScale = Math.min(rect.width / DISPLAY_WIDTH, rect.height / DISPLAY_HEIGHT) * 0.95;
     const newScale = Math.max(fitScale, Math.min(3, scale * delta));
     // 縮放後重新計算偏移，確保不出黑邊
-    const mapW = MAP_WIDTH * newScale;
-    const mapH = MAP_HEIGHT * newScale;
+    const mapW = DISPLAY_WIDTH * newScale;
+    const mapH = DISPLAY_HEIGHT * newScale;
     const minX = rect.width - mapW;
     const minY = rect.height - mapH;
     const maxX = 0;
@@ -650,6 +669,22 @@ export default function GameMap() {
     }
   }, [state.cities, state.factions, state.playerFactionId, state.selectedArmyId, state.armies, isStrategicLayout, dispatch]);
 
+  const territoryOwners = useMemo(() => Object.fromEntries(Object.values(state.cities).map((c) => [c.nodeId || c.id, c.factionId])), [state.cities]);
+  const territoryNames = useMemo(() => Object.fromEntries(Object.values(state.factions).map((f) => [f.id, f.name])), [state.factions]);
+  const territoryColors = useMemo(() => Object.fromEntries(Object.values(state.factions).map((f) => [f.id, mapColorFor(f.id, eraFactions[f.id]?.color || f.color)])), [state.factions, eraFactions]);
+  const mapK = Math.max(0.55, Math.min(1.4, scale / 0.6));
+  const cityIconSize = (city: { isCapital?: boolean; level: number }) => Math.round((city.isCapital ? 46 : city.level >= 6 ? 38 : 28) * mapK * (mapMode === 'political' ? 0.75 : 1));
+  const platePlacements = useMemo(() => {
+    const items = Object.values(state.cities).flatMap((city) => {
+      const node = DISPLAY_NODES[city.nodeId];
+      const x = node?.x ?? dX(city), y = node?.y ?? dY(city);
+      if (x === undefined || y === undefined) return [];
+      if (mapMode === 'political' && !city.isCapital) return [];
+      return [{ id: city.id, x: x * scale, y: y * scale, iconSize: cityIconSize(city), name: city.name, isCapital: Boolean(city.isCapital) }];
+    });
+    return placePlates(items, mapK);
+  }, [state.cities, scale, mapMode]);
+
   const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
   const activeTutorialStep = state.activeTutorial
     ? state.tutorialProgress?.[state.activeTutorial] || 0
@@ -662,7 +697,7 @@ export default function GameMap() {
     : undefined;
 
   return (
-    <div className="fixed inset-0 overflow-hidden map-container ancient-border" style={{ background: '#0a0a14', fontFamily: "'EduLishu', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
+    <div className="fixed inset-0 overflow-hidden map-container" style={{ background: '#a0b4ac', fontFamily: "'EduLishu', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
       {/* 手機直向提示 */}
       <div className="landscape-notice">
         <div>
@@ -670,42 +705,6 @@ export default function GameMap() {
           <div>請將裝置轉為橫向以獲得最佳遊戲體驗</div>
         </div>
       </div>
-      {/* 古風遊戲邊框 */}
-      <div className="absolute inset-0 pointer-events-none" style={{ border: '3px solid #c4a35a', boxShadow: 'inset 0 0 0 1px rgba(196,163,90,0.3), inset 0 0 30px rgba(196,163,90,0.1)', zIndex: 200 }} />
-      {/* Faction silhouette overlay in play interface */}
-      {state.playerFactionId === 'an' && (
-        <div className="absolute inset-0 pointer-events-none z-50" style={{ opacity: 0.04 }}>
-          <svg viewBox="0 0 200 200" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-            <path d="M20,100 Q50,40 80,100 T140,100 T180,100" fill="none" stroke="darkred" strokeWidth="2" />
-            <path d="M20,110 Q50,50 80,110 T140,110 T180,110" fill="none" stroke="darkred" strokeWidth="1.5" opacity="0.6" />
-            <path d="M20,120 Q50,60 80,120 T140,120 T180,120" fill="none" stroke="darkred" strokeWidth="1" opacity="0.4" />
-            <circle cx="170" cy="96" r="4" fill="darkred" />
-            <path d="M164,90 L176,84 M164,100 L176,96" stroke="darkred" strokeWidth="1" />
-          </svg>
-        </div>
-      )}
-      {state.playerFactionId === 'xiao' && (
-        <div className="absolute inset-0 pointer-events-none z-50" style={{ opacity: 0.04 }}>
-          <svg viewBox="0 0 200 200" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-            <path d="M100,30 Q70,50 60,80 Q50,110 70,130 Q90,150 100,170 Q110,150 130,130 Q150,110 140,80 Q130,50 100,30" fill="darkblue" stroke="darkblue" strokeWidth="1" opacity="0.5" />
-            <path d="M100,40 L100,160 M70,70 L130,70 M60,100 L140,100 M70,130 L130,130" stroke="darkblue" strokeWidth="1" opacity="0.4" />
-            <circle cx="100" cy="60" r="6" fill="darkblue" opacity="0.6" />
-            <path d="M92,60 L80,40 M108,60 L120,40 M92,60 L80,80 M108,60 L120,80" stroke="darkblue" strokeWidth="1" opacity="0.5" />
-          </svg>
-        </div>
-      )}
-      {state.playerFactionId === 'yin' && (
-        <div className="absolute inset-0 pointer-events-none z-50" style={{ opacity: 0.04 }}>
-          <svg viewBox="0 0 200 200" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-            <ellipse cx="100" cy="110" rx="50" ry="70" fill="darkgreen" opacity="0.3" />
-            <path d="M60,80 L50,50 L70,70 M140,80 L150,50 L130,70" stroke="darkgreen" strokeWidth="2" />
-            <path d="M70,100 L60,90 L80,96 M130,100 L140,90 L120,96" stroke="darkgreen" strokeWidth="1.5" />
-            <path d="M80,130 Q100,140 120,130" fill="none" stroke="darkgreen" strokeWidth="2" />
-            <path d="M90,150 L86,170 M110,150 L114,170" stroke="darkgreen" strokeWidth="2" />
-            <path d="M70,140 L60,160 M130,140 L140,160" stroke="darkgreen" strokeWidth="1.5" />
-          </svg>
-        </div>
-      )}
       <div
         ref={containerRef}
         data-testid="strategic-map-canvas"
@@ -733,8 +732,9 @@ export default function GameMap() {
             if (rect) {
               const clickX = (e.clientX - rect.left - offset.x) / scale;
               const clickY = (e.clientY - rect.top - offset.y) / scale;
-              if (clickX >= 0 && clickX <= MAP_WIDTH && clickY >= 0 && clickY <= MAP_HEIGHT) {
-                mapClickHandler(clickX, clickY);
+              if (clickX >= 0 && clickX <= DISPLAY_WIDTH && clickY >= 0 && clickY <= DISPLAY_HEIGHT) {
+                const gamePoint = toGame(clickX, clickY);
+                mapClickHandler(gamePoint.x, gamePoint.y);
               }
             }
           }
@@ -745,151 +745,26 @@ export default function GameMap() {
             position: 'absolute',
             left: offset.x,
             top: offset.y,
-            width: MAP_WIDTH * scale,
-            height: MAP_HEIGHT * scale,
+            width: DISPLAY_WIDTH * scale,
+            height: DISPLAY_HEIGHT * scale,
           }}
         >
           <img
-            src={MAP_IMAGE}
-            alt="地圖"
+            src={media('map-terrain_v1.webp')}
+            alt="嘉禮納全島地圖"
+            className="map-base-image"
             draggable={false}
-            style={{
-              width: '100%',
-              height: '100%',
-              opacity: 0.85,
-              pointerEvents: 'none',
-              userSelect: 'none',
-            }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', userSelect: 'none' }}
           />
 
-          {/* Territory overlays - 行政區多邊形上色（只上陸地，海上不上色） */}
-          <svg
-            width={MAP_WIDTH * scale}
-            height={MAP_HEIGHT * scale}
-            style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }}
-          >
-            <defs>
-              {/* 陸地遮罩：使用從地圖提取的陸地 mask PNG，白色=陸地，黑色=海洋 */}
-              <mask id="land-mask">
-                <image
-                  href={media('land_mask_proper_9ec35430.png')}
-                  width={MAP_WIDTH * scale}
-                  height={MAP_HEIGHT * scale}
-                  preserveAspectRatio="none"
-                />
-              </mask>
-            </defs>
-            {/* 沿城鎮與道路漸層上色，套用陸地遮罩確保海上不上色 */}
-            <g mask="url(#land-mask)">
-              {/* 每個城鎮/關隘的圓形漸層 */}
-              {Object.entries(state.cities).map(([nodeId, city]) => {
-                const node = MAP_NODES[nodeId];
-                const cityX = node?.x ?? city.x ?? 0;
-                const cityY = node?.y ?? city.y ?? 0;
-                if (cityX === 0 && cityY === 0 && !node) return null;
-                const faction = state.factions[city.factionId];
-                if (!faction) return null;
-                const color = eraFactions[city.factionId]?.color || '#666';
-                const desatColor = desaturateColor(color, 0.45);
-                const cx = cityX * scale;
-                const cy = cityY * scale;
-                const radius = 200 * scale; // 城鎮影響半徑（擴大覆蓋陸地）
-                const gradId = `city-grad-${nodeId}`;
-                return (
-                  <g key={`city-territory-${nodeId}`} style={{ mixBlendMode: 'screen' }}>
-                    <defs>
-                      <radialGradient id={gradId} cx={cx} cy={cy} r={radius} gradientUnits="userSpaceOnUse">
-                        <stop offset="0%" stopColor={desatColor} stopOpacity={0.60} />
-                        <stop offset="30%" stopColor={desatColor} stopOpacity={0.42} />
-                        <stop offset="60%" stopColor={desatColor} stopOpacity={0.22} />
-                        <stop offset="85%" stopColor={desatColor} stopOpacity={0.06} />
-                        <stop offset="100%" stopColor={desatColor} stopOpacity={0} />
-                      </radialGradient>
-                    </defs>
-                    <circle cx={cx} cy={cy} r={radius} fill={`url(#${gradId})`} />
-                  </g>
-                );
-              })}
-              {/* 關隘的圓形漸層 */}
-              {Object.entries(state.passes).map(([passId, pass]) => {
-                const passData = PASSES.find(p => p.from === pass.from && p.to === pass.to);
-                if (!passData) return null;
-                const faction = state.factions[pass.factionId];
-                if (!faction) return null;
-                const color = eraFactions[pass.factionId]?.color || '#666';
-                const desatColor = desaturateColor(color, 0.45);
-                const fromNode = MAP_NODES[pass.from];
-                const toNode = MAP_NODES[pass.to];
-                if (!fromNode || !toNode) return null;
-                const cx = (fromNode.x + toNode.x) / 2 * scale;
-                const cy = (fromNode.y + toNode.y) / 2 * scale;
-                const radius = 130 * scale;
-                const gradId = `pass-grad-${passId}`;
-                return (
-                  <g key={`pass-territory-${passId}`} style={{ mixBlendMode: 'screen' }}>
-                    <defs>
-                      <radialGradient id={gradId} cx={cx} cy={cy} r={radius} gradientUnits="userSpaceOnUse">
-                        <stop offset="0%" stopColor={desatColor} stopOpacity={0.50} />
-                        <stop offset="50%" stopColor={desatColor} stopOpacity={0.25} />
-                        <stop offset="85%" stopColor={desatColor} stopOpacity={0.04} />
-                        <stop offset="100%" stopColor={desatColor} stopOpacity={0} />
-                      </radialGradient>
-                    </defs>
-                    <circle cx={cx} cy={cy} r={radius} fill={`url(#${gradId})`} />
-                  </g>
-                );
-              })}
-              {/* 沿道路的漸層帶 */}
-              {ROADS.map((road, idx) => {
-                const [roadFrom, roadTo] = road;
-                const fromCity = state.cities[roadFrom];
-                const toCity = state.cities[roadTo];
-                if (!fromCity || !toCity) return null;
-                // 只在兩端屬於同陣營時渲染道路漸層
-                if (fromCity.factionId !== toCity.factionId) return null;
-                const color = eraFactions[fromCity.factionId]?.color || '#666';
-                const desatColor = desaturateColor(color, 0.45);
-                const fromNode = MAP_NODES[roadFrom];
-                const toNode = MAP_NODES[roadTo];
-                const fromX = fromNode?.x ?? fromCity.x ?? 0;
-                const fromY = fromNode?.y ?? fromCity.y ?? 0;
-                const toX = toNode?.x ?? toCity.x ?? 0;
-                const toY = toNode?.y ?? toCity.y ?? 0;
-                if ((fromX === 0 && fromY === 0 && !fromNode) || (toX === 0 && toY === 0 && !toNode)) return null;
-                const waypoints = getRoadWaypoints(roadFrom, roadTo);
-                // 建立所有點的座標陣列
-                const allCoords: [number, number][] = [
-                  [fromX, fromY],
-                  ...waypoints,
-                  [toX, toY],
-                ];
-                // 建立道路漸層帶的路徑
-                const pathD = allCoords.map(([x, y], i) => {
-                  return i === 0 ? `M ${x * scale} ${y * scale}` : `L ${x * scale} ${y * scale}`;
-                }).join(' ');
-                const gradId = `road-grad-${idx}`;
-                return (
-                  <g key={`road-territory-${idx}`}>
-                    <defs>
-                      <linearGradient id={gradId} gradientUnits="userSpaceOnUse"
-                        x1={fromX * scale} y1={fromY * scale}
-                        x2={toX * scale} y2={toY * scale}>
-                        <stop offset="0%" stopColor={desatColor} stopOpacity={0.35} />
-                        <stop offset="50%" stopColor={desatColor} stopOpacity={0.25} />
-                        <stop offset="100%" stopColor={desatColor} stopOpacity={0.35} />
-                      </linearGradient>
-                    </defs>
-                    <path d={pathD} stroke={`url(#${gradId})`} strokeWidth={70 * scale} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={0.5} style={{ mixBlendMode: 'screen' }} />
-                  </g>
-                );
-              })}
-            </g>
-          </svg>
+          {mapMode === 'political' && (
+            <PoliticalOverlay owners={territoryOwners} names={territoryNames} colors={territoryColors} scale={scale} />
+          )}
 
           {/* Roads - curved dashed lines following terrain */}
           <svg
-            width={MAP_WIDTH * scale}
-            height={MAP_HEIGHT * scale}
+            width={DISPLAY_WIDTH * scale}
+            height={DISPLAY_HEIGHT * scale}
             style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }}
           >
             <defs>
@@ -902,19 +777,19 @@ export default function GameMap() {
               </filter>
             </defs>
             {Object.values(state.roads).map(road => {
-              const fromNode = MAP_NODES[road.from];
-              const toNode = MAP_NODES[road.to];
+              const fromNode = DISPLAY_NODES[road.from];
+              const toNode = DISPLAY_NODES[road.to];
               const fromCity = state.cities[road.from];
               const toCity = state.cities[road.to];
-              const x1 = (fromNode?.x ?? fromCity?.x ?? 0) * scale;
-              const y1 = (fromNode?.y ?? fromCity?.y ?? 0) * scale;
-              const x2 = (toNode?.x ?? toCity?.x ?? 0) * scale;
-              const y2 = (toNode?.y ?? toCity?.y ?? 0) * scale;
+              const x1 = (fromNode?.x ?? dX(fromCity) ?? 0) * scale;
+              const y1 = (fromNode?.y ?? dY(fromCity) ?? 0) * scale;
+              const x2 = (toNode?.x ?? dX(toCity) ?? 0) * scale;
+              const y2 = (toNode?.y ?? dY(toCity) ?? 0) * scale;
               if (x1 === 0 && y1 === 0 && !fromNode && !fromCity) return null;
               if (x2 === 0 && y2 === 0 && !toNode && !toCity) return null;
               const faction = state.factions[road.factionId];
               const color = faction?.color || '#888';
-              const wps = getRoadWaypoints(road.from, road.to).map(([wx, wy]) => [wx * scale, wy * scale] as [number, number]);
+              const wps = displayWaypoints(road.from, road.to).map(([wx, wy]) => [wx * scale, wy * scale] as [number, number]);
               const path = naturalRoadPath(x1, y1, x2, y2, wps);
 
               if (!road.isBuilt) {
@@ -950,217 +825,130 @@ export default function GameMap() {
             })}
           </svg>
 
-          {/* Passes - checkpoint markers on roads */}
-          <svg
-            width={MAP_WIDTH * scale}
-            height={MAP_HEIGHT * scale}
-            style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }}
-          >
-            <defs>
-              <filter id="pass-white">
-                <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 1 1 0 -2"/>
-              </filter>
-            </defs>
-            {Object.values(state.passes).map(pass => {
-              const fromNode = MAP_NODES[pass.from];
-              const toNode = MAP_NODES[pass.to];
-              const fromCity = state.cities[pass.from];
-              const toCity = state.cities[pass.to];
-              const x1 = (fromNode?.x ?? fromCity?.x ?? 0) * scale;
-              const y1 = (fromNode?.y ?? fromCity?.y ?? 0) * scale;
-              const x2 = (toNode?.x ?? toCity?.x ?? 0) * scale;
-              const y2 = (toNode?.y ?? toCity?.y ?? 0) * scale;
-              if (x1 === 0 && y1 === 0 && !fromNode && !fromCity) return null;
-              if (x2 === 0 && y2 === 0 && !toNode && !toCity) return null;
-              const mid = roadMidpoint(x1, y1, x2, y2);
-              const faction = state.factions[pass.factionId];
-              const color = faction?.color || '#888';
-              const durabilityRatio = pass.durability / pass.maxDurability;
-              const passSize = 6 * 0.4 * 1.5; // 關隘縮小為40%但保持可見性
+          {Object.values(state.passes).map(pass => {
+            const fromNode = DISPLAY_NODES[pass.from];
+            const toNode = DISPLAY_NODES[pass.to];
+            const fromCity = state.cities[pass.from];
+            const toCity = state.cities[pass.to];
+            const x1 = (fromNode?.x ?? dX(fromCity) ?? 0) * scale;
+            const y1 = (fromNode?.y ?? dY(fromCity) ?? 0) * scale;
+            const x2 = (toNode?.x ?? dX(toCity) ?? 0) * scale;
+            const y2 = (toNode?.y ?? dY(toCity) ?? 0) * scale;
+            if (x1 === 0 && y1 === 0 && !fromNode && !fromCity) return null;
+            if (x2 === 0 && y2 === 0 && !toNode && !toCity) return null;
+            const mid = roadMidpoint(x1, y1, x2, y2);
+            const durabilityRatio = pass.durability / pass.maxDurability;
+            const size = Math.round(24 * mapK);
+            return (
+              <div
+                key={pass.id}
+                className="map-pass"
+                aria-label={`${pass.name}，${state.factions[pass.factionId]?.name || '無主'}`}
+                title={pass.name}
+                style={{ left: mid.x - size / 2, top: mid.y - size / 2, width: size }}
+                onClick={(e) => { e.stopPropagation(); dispatch({ type: 'SELECT_PASS', passId: pass.id }); }}
+              >
+                <span className="map-pass-flag" style={{ background: mapColorFor(pass.factionId, state.factions[pass.factionId]?.color) }} />
+                <ResilientMapImage src={media('icon_pass_471bf4bb.webp')} label={pass.name} />
+                {durabilityRatio < 1 && (
+                  <div className="map-city-durability" aria-hidden="true"><div style={{ width: `${Math.max(0, durabilityRatio) * 100}%`, background: durabilityRatio > 0.5 ? '#4e7a45' : durabilityRatio > 0.25 ? '#c3922c' : '#a8362a' }} /></div>
+                )}
+                {mapMode !== 'political' && <div className="map-pass-name" style={{ fontSize: Math.round(10.5 * Math.max(0.9, mapK)) }}>{pass.name}</div>}
+              </div>
+            );
+          })}
 
-              return (
-                <g
-                  key={pass.id}
-                  transform={`translate(${mid.x}, ${mid.y})`}
-                  style={{ cursor: 'pointer', pointerEvents: 'all' }}
-                  onClick={() => dispatch({ type: 'SELECT_PASS', passId: pass.id })}
-                >
-                  {/* 陣營顏色底色 (縮小75%) */}
-                  <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
-                  {/* 關隘圖示使用 HTML img：正式站媒體會重新導向至儲存 CDN，避免 SVG image 在該鏈路下破圖。 */}
-                  <foreignObject x={-2.25} y={-2.25} width={4.5} height={4.5}>
-                    <ResilientMapImage src={media('icon_pass_471bf4bb.webp')} label={pass.name} />
-                  </foreignObject>
-                  {/* 金色裝飾邊框 (縮小75%) */}
-                  <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
-                  {/* 關隘名稱 */}
-                  <text x={0} y={-7} textAnchor="middle" fontSize={6} fill="#e8d5b7" opacity={0.9} style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
-                    {pass.name}
-                  </text>
-                  {/* Durability bar (縮小75%) */}
-                  <rect x={-3} y={4.5} width={6 * durabilityRatio} height={1.5} rx={0.5} fill={durabilityRatio > 0.5 ? '#4caf50' : durabilityRatio > 0.25 ? '#ff9800' : '#f44336'} />
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* City nodes - simplified modern circular icons with faction short name */}
           {Object.values(state.cities).map(city => {
-            const node = MAP_NODES[city.nodeId];
-            // 支援動態城市：優先使用 MAP_NODES，否則使用 city.x/city.y
-            const cityX = node?.x ?? city.x ?? 0;
-            const cityY = node?.y ?? city.y ?? 0;
+            const node = DISPLAY_NODES[city.nodeId];
+            const cityX = node?.x ?? dX(city) ?? 0;
+            const cityY = node?.y ?? dY(city) ?? 0;
             if (cityX === 0 && cityY === 0 && !node) return null;
             const x = cityX * scale;
             const y = cityY * scale;
             const faction = state.factions[city.factionId];
-            const color = faction?.color || '#666';
-            const shortName = faction ? (FACTIONS as any)[faction.id]?.shortName || '?' : '?';
+            const sealColor = mapColorFor(city.factionId, faction?.color);
+            const shortName = faction ? (FACTIONS as any)[faction.id]?.shortName || faction.name?.[0] || '?' : '?';
             const isHovered = hoveredNodeId === city.id;
             const isSelected = state.selectedNodeId === city.id;
             const isTutorialCapitalTarget = tutorialNeedsCapitalSelection && city.id === playerCapitalId;
             const durabilityRatio = city.durability / city.maxDurability;
-            // 全部城池圖示縮小30%，名稱提示與點擊邏輯維持不變。
-            const cityBaseSize = city.isCapital ? 13 * 0.6 * 1.5 * 2 : 7 * 0.4 * 1.5 * 2 * 2 * 0.75;
-            const citySize = Math.max(4, Math.round(cityBaseSize * 0.7));
+            const size = cityIconSize(city);
+            const plate = platePlacements[city.id];
+            const activate = (e: React.MouseEvent) => {
+              e.stopPropagation();
+              if (isTutorialCapitalTarget) {
+                dispatch({ type: 'OPEN_CAPITAL_PANEL' });
+                return;
+              }
+              handleNodeClick(city.id);
+            };
 
             return (
-              <div
-                key={city.id}
-                className={isTutorialCapitalTarget ? 'tutorial-highlight tutorial-map-target' : undefined}
-                data-tutorial-target={isTutorialCapitalTarget ? 'player-capital' : undefined}
-                aria-describedby={isTutorialCapitalTarget ? 'tutorial-current-instruction' : undefined}
-                aria-label={isTutorialCapitalTarget ? `教學目標：點擊${city.name}開啟都城` : city.name}
-                style={{
-                  position: 'absolute',
-                  left: x - citySize,
-                  top: y - citySize,
-                  width: citySize * 2,
-                  height: citySize * 2,
-                  cursor: 'pointer',
-                  transition: 'transform 0.2s cubic-bezier(0.23, 1, 0.32, 1)',
-                  transform: isHovered || isSelected ? 'scale(1.15)' : 'scale(1)',
-                  zIndex: isHovered || isSelected ? 20 : 10,
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isTutorialCapitalTarget) {
-                    dispatch({ type: 'OPEN_CAPITAL_PANEL' });
-                    return;
-                  }
-                  handleNodeClick(city.id);
-                }}
-                onMouseEnter={() => setHoveredNodeId(city.id)}
-                onMouseLeave={() => setHoveredNodeId(null)}
-              >
-                <svg width={citySize * 2} height={citySize * 2.5} viewBox="0 0 40 50">
-                  <defs>
-                    <filter id={`cw-${city.id}`}>
-                      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 1 1 0 -2"/>
-                    </filter>
-                  </defs>
-                  {/* 陣營顏色底色 */}
-                  <rect x={3} y={3} width={34} height={38} rx={5} fill={desaturateColor(color, 0.85)} />
-                  {/* 城池圖示使用 HTML img：保留原始 PNG，並避免 SVG image 經儲存 CDN 重新導向時破圖。 */}
-                  <foreignObject x={2} y={0} width={36} height={40}>
-                    <ResilientMapImage
-                      src={city.isCapital
-                        ? media('icon_capital_30187e87.webp')
-                        : city.level >= 6
-                          ? media('icon_city_high_d205ffe3.webp')
-                          : media('icon_city_low_dae327a8.webp')}
-                      label={city.name}
-                    />
-                  </foreignObject>
-                  {/* 首都額外裝飾 */}
-                  {city.isCapital && (
-                    <>
-                      <rect x={4} y={22} width={32} height={5} fill="none" stroke="#c4a35a" strokeWidth={1} opacity={0.6} rx={1} />
-                      <circle cx={20} cy={24} r={1.5} fill="#c4a35a" opacity={0.7} />
-                    </>
-                  )}
-                  {/* 旗桿 */}
-                  <rect x={19} y={2} width={1.5} height={24} fill="#5a4a3a" rx={0.5} />
-                  <circle cx={19.5} cy={3} r={1.5} fill="#c4a35a" />
-                  {/* 旗幟 */}
-                  <path
-                    d={`M 21 ${city.isCapital ? 3 : 5} L 35 ${city.isCapital ? 3 : 5} L 35 ${city.isCapital ? 15 : 13} L 28 ${city.isCapital ? 20 : 17} L 21 ${city.isCapital ? 15 : 13} Z`}
-                    fill={desaturateColor(color, 0.85)}
-                    stroke="rgba(255,255,255,0.3)"
-                    strokeWidth={0.5}
+              <React.Fragment key={city.id}>
+                <div
+                  className={isTutorialCapitalTarget ? 'tutorial-highlight tutorial-map-target' : undefined}
+                  data-tutorial-target={isTutorialCapitalTarget ? 'player-capital' : undefined}
+                  aria-describedby={isTutorialCapitalTarget ? 'tutorial-current-instruction' : undefined}
+                  aria-label={isTutorialCapitalTarget ? `教學目標：點擊${city.name}開啟都城` : city.name}
+                  title={`${city.name}（${city.level} 級）`}
+                  style={{
+                    position: 'absolute',
+                    left: x - size / 2,
+                    top: y - size * 0.8,
+                    width: size,
+                    height: size,
+                    cursor: 'pointer',
+                    zIndex: isHovered || isSelected ? 20 : 10,
+                  }}
+                  onClick={activate}
+                  onMouseEnter={() => setHoveredNodeId(city.id)}
+                  onMouseLeave={() => setHoveredNodeId(null)}
+                >
+                  {isSelected && <div className="map-city-selected-ring" />}
+                  <ResilientMapImage
+                    src={city.isCapital
+                      ? media('icon_capital_30187e87.webp')
+                      : city.level >= 6
+                        ? media('icon_city_high_d205ffe3.webp')
+                        : media('icon_city_low_dae327a8.webp')}
+                    label={city.name}
                   />
-                  {/* 旗幟文字 */}
-                  <text x={27} y={city.isCapital ? 12 : 11} textAnchor="middle" fontSize={city.isCapital ? 8 : 7} fill="white" fontWeight="bold" style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
-                    {shortName}
-                  </text>
-                  {/* Durability bar */}
                   {(isHovered || isSelected || durabilityRatio < 1) && (
-                    <rect
-                      x={8} y={42}
-                      width={24 * durabilityRatio}
-                      height={2}
-                      rx={1}
-                      fill={durabilityRatio > 0.5 ? '#4caf50' : durabilityRatio > 0.25 ? '#ff9800' : '#f44336'}
-                    />
+                    <div className="map-city-durability" aria-hidden="true">
+                      <div style={{ width: `${Math.max(0, Math.min(1, durabilityRatio)) * 100}%`, background: durabilityRatio > 0.5 ? '#4e7a45' : durabilityRatio > 0.25 ? '#c3922c' : '#a8362a' }} />
+                    </div>
                   )}
-                </svg>
-
-                {/* 建造/升級進度條 */}
-                {city.isUpgrading && city.buildProgress !== undefined && city.buildProgress < 100 && (
-                  <div style={{
-                    position: 'absolute',
-                    top: -10,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    width: citySize * 2.5,
-                    height: 4,
-                    background: 'rgba(0,0,0,0.6)',
-                    borderRadius: 2,
-                    overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      width: `${city.buildProgress}%`,
-                      height: '100%',
-                      background: 'linear-gradient(90deg, #fbbf24, #f59e0b)',
-                      borderRadius: 2,
-                      transition: 'width 0.3s ease',
-                    }} />
+                  {city.isUpgrading && city.buildProgress !== undefined && city.buildProgress < 100 && (
+                    <div className="map-city-build" aria-label={`${city.name}建設進度 ${Math.round(city.buildProgress)}%`}>
+                      <div style={{ width: `${city.buildProgress}%` }} />
+                    </div>
+                  )}
+                </div>
+                {plate && (
+                  <div
+                    className={`map-city-plate${city.isCapital ? ' is-capital' : ''}${isSelected ? ' is-selected' : ''}`}
+                    style={{ left: plate.left, top: plate.top, fontSize: plate.fontSize, zIndex: isHovered || isSelected ? 21 : 11 }}
+                    onClick={activate}
+                    onMouseEnter={() => setHoveredNodeId(city.id)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                  >
+                    <span className="map-city-seal" style={{ background: sealColor, color: sealTextColor(city.factionId), width: plate.fontSize + 2, height: plate.fontSize + 2, fontSize: plate.fontSize - 3 }}>{shortName}</span>
+                    <span>{city.name}</span>
                   </div>
                 )}
-
-                {/* City name tooltip */}
-                {(isHovered || isSelected) && (
-                  <div style={{
-                    position: 'absolute',
-                    top: -28,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    whiteSpace: 'nowrap',
-                    background: 'rgba(10,10,20,0.92)',
-                    color: '#ffffff',
-                    padding: '3px 10px',
-                    borderRadius: 4,
-                    fontSize: 12,
-                    border: `1px solid ${color}`,
-                    pointerEvents: 'none',
-                    fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                  }}>
-                    {city.name} (Lv.{city.level})
-                  </div>
-                )}
-              </div>
+              </React.Fragment>
             );
           })}
 
           {/* Battle armies - visualizing active attacks and marching on the map */}
           {Object.values(state.battles).map(battle => {
             const attackerFaction = state.factions[battle.attackerFaction];
-            const targetNode = MAP_NODES[battle.targetNodeId];
+            const targetNode = DISPLAY_NODES[battle.targetNodeId];
             if (!attackerFaction || !targetNode) return null;
             const battleArmy = battle.armyId ? state.armies[battle.armyId] : null;
 
             // Calculate army position along the path
-            const pathNodes = battle.path.map(id => MAP_NODES[id]).filter(Boolean);
+            const pathNodes = battle.path.map(id => DISPLAY_NODES[id]).filter(Boolean);
             if (pathNodes.length === 0) return null;
 
             let armyX: number, armyY: number;
@@ -1361,7 +1149,7 @@ export default function GameMap() {
           {isStrategicLayout && Object.values(state.armies)
             .filter((army) => army.factionId === state.playerFactionId && !army.isMoving && !Object.values(state.battles).some((battle) => battle.armyId === army.id && battle.status !== 'retreating'))
             .map((army, index) => {
-              const stationedNode = army.stationedAt ? MAP_NODES[army.stationedAt] : undefined;
+              const stationedNode = army.stationedAt ? DISPLAY_NODES[army.stationedAt] : undefined;
               if (!stationedNode) return null;
               const isSelected = state.selectedArmyId === army.id;
               return (
@@ -1563,68 +1351,24 @@ export default function GameMap() {
             );
           })()}
 
-          {/* 拓荒系統：野村渲染（在地圖容器內，使用地圖座標） */}
           {Object.values(state.villages).map((village) => {
-            const ownerColor = village.ownerFactionId ? eraFactions[village.ownerFactionId]?.color : '#888888';
-            const vx = village.x * scale;
-            const vy = village.y * scale;
+            const owner = village.ownerFactionId;
+            const vp = displayOf(village.x, village.y);
+            const size = Math.round(18 * mapK);
             return (
               <div
                 key={village.id}
+                className="map-village"
+                aria-label={`${village.name}，${village.level} 級${owner ? `，${state.factions[owner]?.name || ''}` : '，無主'}`}
+                title={`${village.name}（${village.level} 級）`}
                 onClick={(e) => { e.stopPropagation(); setSelectedVillageId(village.id); }}
-                style={{
-                  position: 'absolute',
-                  left: vx - 13,
-                  top: vy - 11,
-                  width: 26,
-                  height: 22,
-                  cursor: 'pointer',
-                  zIndex: 5,
-                }}
+                style={{ left: vp.x * scale - size / 2, top: vp.y * scale - size / 2, width: size }}
               >
-                <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
-                  {/* 茅草屋圖示改用 HTML img，與城池／關隘共用可靠的 CDN 載入方式。 */}
-                  <foreignObject x={2} y={0} width={28} height={26} opacity={0.85}>
-                    <ResilientMapImage src={media('icon_village_6f85d293.webp')} label={village.name} />
-                  </foreignObject>
-                  {/* 旗幟（若被佔領） */}
-                  {village.ownerFactionId && (
-                    <>
-                      <rect x="22" y="1" width="0.8" height="10" fill="#5a4a3a" rx={0.3} />
-                      <path d="M23 1 L30 1 L30 5 L26.5 7 L23 5 Z" fill={ownerColor} opacity={0.8} stroke="rgba(255,255,255,0.3)" strokeWidth={0.3} />
-                    </>
-                  )}
-                  {/* 等級標示 */}
-                  <text x="16" y="26" textAnchor="middle" fontSize="7" fill="#fff" opacity={0.7} fontFamily="'EduLishu', serif">{village.level}</text>
-                </svg>
-                <div style={{
-                  fontSize: 8,
-                  color: village.ownerFactionId ? ownerColor : '#999',
-                  textShadow: '0 0 3px rgba(0,0,0,0.8)',
-                  whiteSpace: 'nowrap',
-                  fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                  marginTop: 1,
-                }}>
-                  {village.name}
-                </div>
+                {owner && <span className="map-pass-flag" style={{ background: mapColorFor(owner, state.factions[owner]?.color) }} />}
+                <ResilientMapImage src={media('icon_village_6f85d293.webp')} label={village.name} />
+                {scale >= 0.9 && mapMode !== 'political' && <div className="map-village-name">{village.name}</div>}
                 {village.isUpgrading && village.upgradeProgress !== undefined && village.upgradeProgress < 100 && (
-                  <div style={{
-                    position: 'absolute',
-                    bottom: -6,
-                    left: 0,
-                    width: 32,
-                    height: 4,
-                    background: 'rgba(0,0,0,0.6)',
-                    borderRadius: 2,
-                  }}>
-                    <div style={{
-                      width: `${village.upgradeProgress}%`,
-                      height: '100%',
-                      background: ownerColor,
-                      borderRadius: 2,
-                      transition: 'width 0.3s',
-                    }} />
-                  </div>
+                  <div className="map-city-build"><div style={{ width: `${village.upgradeProgress}%` }} /></div>
                 )}
               </div>
             );
@@ -1643,7 +1387,7 @@ export default function GameMap() {
       {isStrategicLayout ? (
         <MobileStrategicHud commandTargetId={mobileCommandTargetId} onClearCommandTarget={() => setMobileCommandTargetId(null)} interfaceScale={mobileUiScale} onInterfaceScaleChange={setMobileUiScale} />
       ) : (
-        <TopBar />
+        <TopBar uiScale={uiScale} onUiScaleChange={changeUiScale} />
       )}
 
       <div className={isStrategicLayout ? 'mobile-event-layer' : undefined}>
@@ -2129,7 +1873,7 @@ export default function GameMap() {
 
       {!isStrategicLayout && <SidePanels />}
       {!isStrategicLayout && <NationInfoPanel />}
-      {!isStrategicLayout && <BuildToolbar />}
+      {!isStrategicLayout && <BuildToolbar visible={buildOpen} />}
 
       {/* 野村面板 */}
       {selectedVillageId && state.villages[selectedVillageId] && (
@@ -2254,110 +1998,34 @@ export default function GameMap() {
         </button>
       )}
 
-      {/* UI Scale control (bottom-right, above speed buttons) */}
-      <div style={{
-        position: 'absolute',
-        bottom: 74,
-        right: 20,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        zIndex: 100,
-        background: 'rgba(30,28,22,0.85)',
-        borderRadius: 20,
-        padding: '4px 10px',
-        border: '1px solid rgba(196,163,90,0.4)',
-      }}>
-        <span style={{ fontSize: 11, color: '#8a7060', fontFamily: "'EduLishu', 'Noto Serif TC', serif", whiteSpace: 'nowrap' }}>介面</span>
-        <select
-          aria-label="介面大小"
-          value={uiScale}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            setUiScale(val);
-            try { localStorage.setItem('ui-scale', String(val)); } catch {}
-          }}
-          style={{
-            width: 62,
-            padding: '2px 3px',
-            color: '#e8d5b7',
-            background: 'rgba(20,18,14,0.96)',
-            border: '1px solid rgba(196,163,90,0.55)',
-            borderRadius: 4,
-            fontSize: 11,
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >
-          {[50, 75, 100, 125, 150, 175, 200].map((step) => (
-            <option key={step} value={step}>{step}%</option>
-          ))}
-        </select>
-        <span id="ui-scale-label" style={{ fontSize: 11, color: '#c4a35a', fontFamily: "'EduLishu', 'Noto Serif TC', serif", minWidth: 36 }}>{uiScale}%</span>
-      </div>
-      {/* Speed control buttons (bottom-right) */}
-      <div style={{
-        position: 'absolute',
-        bottom: 20,
-        right: 20,
-        display: 'flex',
-        gap: 8,
-        zIndex: 100,
-        alignItems: 'center',
-      }}>
-        <button
-          onClick={() => dispatch({ type: 'PAUSE' })}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            background: state.phase === 'paused' ? 'rgba(255,152,0,0.4)' : 'rgba(90,45,45,0.8)',
-            border: '2px solid #c4a35a',
-            color: '#e8d5b7',
-            cursor: 'pointer',
-            fontSize: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >停</button>
-        <button
-          onClick={() => { dispatch({ type: 'SET_GAME_SPEED', speed: 1 }); dispatch({ type: 'RESUME' }); }}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            background: state.phase === 'playing' && state.gameSpeed === 1 ? 'rgba(76,175,80,0.5)' : 'rgba(30,28,22,0.8)',
-            border: '2px solid #c4a35a',
-            color: state.phase === 'playing' && state.gameSpeed === 1 ? '#4caf50' : '#8a7060',
-            cursor: 'pointer',
-            fontSize: 14,
-            fontWeight: 'bold',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >1x</button>
-        <button
-          onClick={() => { dispatch({ type: 'SET_GAME_SPEED', speed: 3 }); dispatch({ type: 'RESUME' }); }}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            background: state.phase === 'playing' && state.gameSpeed === 3 ? 'rgba(76,175,80,0.5)' : 'rgba(30,28,22,0.8)',
-            border: '2px solid #c4a35a',
-            color: state.phase === 'playing' && state.gameSpeed === 3 ? '#4caf50' : '#8a7060',
-            cursor: 'pointer',
-            fontSize: 14,
-            fontWeight: 'bold',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          }}
-        >3x</button>
-      </div>
+      {!isStrategicLayout && (
+        <div className="hud-map-tools" aria-label="地圖工具">
+          <div className="hud-plate hud-segment" role="group" aria-label="地圖模式">
+            <button type="button" aria-pressed={mapMode === 'terrain'} onClick={() => setMapMode('terrain')}>地形</button>
+            <button type="button" aria-pressed={mapMode === 'political'} onClick={() => setMapMode('political')}>列國</button>
+          </div>
+          <button type="button" className="hud-plate hud-tool-button" aria-pressed={buildOpen} onClick={() => setBuildOpen((v) => !v)}>營建</button>
+        </div>
+      )}
+      {!isStrategicLayout && (
+        <div className="hud-time" aria-label="時間">
+          <div className="hud-plate hud-segment" role="group" aria-label="倍速">
+            <button type="button" aria-pressed={state.gameSpeed === 1} onClick={() => { dispatch({ type: 'SET_GAME_SPEED', speed: 1 }); dispatch({ type: 'RESUME' }); }}>1×</button>
+            <button type="button" aria-pressed={state.gameSpeed === 3} onClick={() => { dispatch({ type: 'SET_GAME_SPEED', speed: 3 }); dispatch({ type: 'RESUME' }); }}>3×</button>
+          </div>
+          <button
+            type="button"
+            className="hud-time-main"
+            aria-label={state.phase === 'paused' ? '繼續推演' : '暫停推演'}
+            onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}
+          >
+            {state.phase === 'paused'
+              ? <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
+              : <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>}
+            <span>{state.phase === 'paused' ? '推演' : '暫停'}</span>
+          </button>
+        </div>
+      )}
       </div>
     </div>
   );

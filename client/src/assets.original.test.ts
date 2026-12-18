@@ -95,9 +95,9 @@ describe('原始遊戲資產回歸契約', () => {
 
   it('城池、關隘與村落圖示透過 HTML 圖像容器載入，避免 SVG image 經儲存 CDN 重新導向後破圖', () => {
     const gameMapSource = readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8');
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_pass_471bf4bb\.webp/);
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_city_low_dae327a8\.webp/);
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_village_6f85d293\.webp/);
+    expect(gameMapSource).toMatch(/ResilientMapImage src=\{media\('icon_pass_471bf4bb\.webp'\)\}|media\('icon_pass_471bf4bb\.webp'\)/);
+    expect(gameMapSource).toMatch(/ResilientMapImage src=\{media\('icon_city_low_dae327a8\.webp'\)\}|media\('icon_city_low_dae327a8\.webp'\)/);
+    expect(gameMapSource).toMatch(/ResilientMapImage src=\{media\('icon_village_6f85d293\.webp'\)\}|media\('icon_village_6f85d293\.webp'\)/);
     expect(gameMapSource).not.toMatch(/<image[^>]+(?:icon_pass|icon_city_|icon_village)/);
   });
 });

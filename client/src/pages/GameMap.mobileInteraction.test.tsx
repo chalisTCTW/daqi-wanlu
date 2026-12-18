@@ -82,20 +82,20 @@ describe('GameMap 行動戰略觸控流程', () => {
     gameContextMock.current = { state, dispatch: vi.fn() };
 
     const { container } = render(<GameMap />);
-    const imageSources = Array.from(container.querySelectorAll('foreignObject img')).map((image) => image.getAttribute('src'));
+    const imageSources = Array.from(container.querySelectorAll('[data-media-status] > img')).map((image) => image.getAttribute('src'));
 
     expect(imageSources).toContain('/media/icon_capital_30187e87.webp');
     expect(imageSources).toContain('/media/icon_city_low_dae327a8.webp');
     expect(imageSources).toContain('/media/icon_pass_471bf4bb.webp');
     expect(imageSources).toContain('/media/icon_village_6f85d293.webp');
-    expect(container.querySelectorAll('svg image').length).toBeGreaterThan(0); // 地圖遮罩仍可使用 SVG image。
+    expect(container.querySelectorAll('svg image[href*="icon_"]').length).toBe(0);
 
     for (const source of [
       '/media/icon_city_low_dae327a8.webp',
       '/media/icon_pass_471bf4bb.webp',
       '/media/icon_village_6f85d293.webp',
     ]) {
-      const image = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.getAttribute('src') === source);
+      const image = Array.from(container.querySelectorAll<HTMLImageElement>('[data-media-status] > img')).find((candidate) => candidate.getAttribute('src') === source);
       expect(image).toBeTruthy();
       expect(image?.parentElement?.getAttribute('data-media-status')).toBe('loading');
 
@@ -103,7 +103,7 @@ describe('GameMap 行動戰略觸控流程', () => {
       expect(image?.parentElement?.getAttribute('data-media-status')).toBe('ready');
 
       fireEvent.error(image!);
-      const retriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=1'));
+      const retriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('[data-media-status] > img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=1'));
       expect(retriedImage).toBeTruthy();
       fireEvent.error(retriedImage!);
       expect(retriedImage?.parentElement?.getAttribute('data-media-status')).toBe('failed');
@@ -111,7 +111,7 @@ describe('GameMap 行動戰略觸控流程', () => {
       const retryButton = retriedImage?.parentElement?.querySelector('button') as HTMLButtonElement;
       expect(retryButton?.textContent).toContain('重試');
       fireEvent.click(retryButton!);
-      const manuallyRetriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=2'));
+      const manuallyRetriedImage = Array.from(container.querySelectorAll<HTMLImageElement>('[data-media-status] > img')).find((candidate) => candidate.src.includes(source.split('/').pop()!) && candidate.src.includes('retry=2'));
       fireEvent.load(manuallyRetriedImage!);
       expect(manuallyRetriedImage?.parentElement?.getAttribute('data-media-status')).toBe('ready');
     }

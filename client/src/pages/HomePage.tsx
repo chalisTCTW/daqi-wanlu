@@ -9,7 +9,7 @@ import { listOfflineSaves, loadOfflineGame, saveOfflineProfile, type OfflineSave
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { media } from '../lib/media';
 
-const BG_IMAGE = media('ukiyoe-bg_0e0476b1.png');
+const BG_IMAGE = media('ukiyoe-bg_0e0476b1.webp');
 const MENU_BACKGROUND_VIDEO = media('daqigame-menu-background_6f690d21.mp4');
 
 function MenuBackground() {

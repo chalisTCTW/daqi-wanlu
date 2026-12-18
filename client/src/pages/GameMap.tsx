@@ -989,7 +989,7 @@ export default function GameMap() {
                   <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
                   {/* 關隘圖示使用 HTML img：正式站媒體會重新導向至儲存 CDN，避免 SVG image 在該鏈路下破圖。 */}
                   <foreignObject x={-2.25} y={-2.25} width={4.5} height={4.5}>
-                    <ResilientMapImage src={media('icon_pass_471bf4bb.png')} label={pass.name} />
+                    <ResilientMapImage src={media('icon_pass_471bf4bb.webp')} label={pass.name} />
                   </foreignObject>
                   {/* 金色裝飾邊框 (縮小75%) */}
                   <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
@@ -1065,10 +1065,10 @@ export default function GameMap() {
                   <foreignObject x={2} y={0} width={36} height={40}>
                     <ResilientMapImage
                       src={city.isCapital
-                        ? media('icon_capital_30187e87.png')
+                        ? media('icon_capital_30187e87.webp')
                         : city.level >= 6
-                          ? media('icon_city_high_d205ffe3.png')
-                          : media('icon_city_low_dae327a8.png')}
+                          ? media('icon_city_high_d205ffe3.webp')
+                          : media('icon_city_low_dae327a8.webp')}
                       label={city.name}
                     />
                   </foreignObject>
@@ -1585,7 +1585,7 @@ export default function GameMap() {
                 <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
                   {/* 茅草屋圖示改用 HTML img，與城池／關隘共用可靠的 CDN 載入方式。 */}
                   <foreignObject x={2} y={0} width={28} height={26} opacity={0.85}>
-                    <ResilientMapImage src={media('icon_village_6f85d293.png')} label={village.name} />
+                    <ResilientMapImage src={media('icon_village_6f85d293.webp')} label={village.name} />
                   </foreignObject>
                   {/* 旗幟（若被佔領） */}
                   {village.ownerFactionId && (

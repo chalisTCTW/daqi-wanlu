@@ -6,7 +6,7 @@ import { ResilientMapImage } from './GameMap';
 
 describe('地圖原始圖示媒體韌性', () => {
   it('首次失敗會自動重試，連續失敗則顯示可見的手動重試控制', () => {
-    render(<ResilientMapImage src="/media/icon_city_low_dae327a8.png" label="倉見城" />);
+    render(<ResilientMapImage src="/media/icon_city_low_dae327a8.webp" label="倉見城" />);
 
     const image = document.querySelector('img') as HTMLImageElement;
     expect(screen.getByRole('status', { name: '倉見城圖示載入中' }).textContent).toContain('…');

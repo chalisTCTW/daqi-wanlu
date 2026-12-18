@@ -27,7 +27,7 @@ type PrologueScene = {
   motion?: 'embers' | 'banners' | 'dragon' | 'ink';
 };
 
-const STORY_MUSIC = media('prologue-story-music_00f145b1.wav');
+const STORY_MUSIC = media('prologue-story-music_00f145b1.mp3');
 const TOTAL_DURATION = 51_000;
 export const PROLOGUE_COPY_SCALE = 0.75;
 export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
@@ -39,7 +39,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'burning-palace',
     start: 0,
     end: 8_000,
-    image: media('prologue-scene-1-burning-palace_6904b744.png'),
+    image: media('prologue-scene-1-burning-palace_6904b744.webp'),
     label: '燃燒中的日式宮殿與年幼君主的黑色剪影',
     motion: 'embers',
   },
@@ -47,7 +47,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'factions-divided',
     start: 10_000,
     end: 18_000,
-    image: media('prologue-scene-2-factions-divided_938a9d86.png'),
+    image: media('prologue-scene-2-factions-divided_938a9d86.webp'),
     label: '暗紅騎兵與深綠步兵相對而立的分裂戰場',
     motion: 'banners',
   },
@@ -55,7 +55,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'tianchi-ruins',
     start: 20_000,
     end: 25_000,
-    image: media('prologue-scene-3-tianchi-ruins_1b8c7d3e.png'),
+    image: media('prologue-scene-3-tianchi-ruins_1b8c7d3e.webp'),
     label: '深藍廢墟中走出的女孩與火光映出的龍紋煙影',
     motion: 'dragon',
   },
@@ -63,7 +63,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'spear-general',
     start: 23_000,
     end: 35_000,
-    image: media('prologue-scene-4-spear-general_24504c3d.png'),
+    image: media('prologue-scene-4-spear-general_24504c3d.webp'),
     label: '深藍與深綠戰場中揮舞長矛的女將軍剪影',
     motion: 'dragon',
   },
@@ -71,7 +71,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'wei-ying',
     start: 35_000,
     end: 39_000,
-    image: media('prologue-scene-5-wei-ying_c2031107.png'),
+    image: media('prologue-scene-5-wei-ying_c2031107.webp'),
     label: '赤色森林中騎馬搭弓的魏英剪影',
     motion: 'embers',
   },
@@ -79,7 +79,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'jiang-yi',
     start: 40_000,
     end: 44_000,
-    image: media('prologue-scene-6-jiang-yi_b201deec.png'),
+    image: media('prologue-scene-6-jiang-yi_b201deec.webp'),
     label: '湛藍宮殿中持竹簡揮毫的江逸剪影',
     motion: 'ink',
   },
@@ -87,7 +87,7 @@ const PROLOGUE_SCENES: PrologueScene[] = [
     id: 'yin-zhen',
     start: 44_000,
     end: 48_000,
-    image: media('prologue-scene-7-yin-zhen_9546a8a5.png'),
+    image: media('prologue-scene-7-yin-zhen_9546a8a5.webp'),
     label: '深綠宮殿中端坐王位沉思的殷禎剪影',
     motion: 'banners',
   },

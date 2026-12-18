@@ -47,7 +47,7 @@ export default function FactionSelect() {
     }
   };
 
-  const backgroundImageUrl = media('ukiyoe-bg_0e0476b1.png');
+  const backgroundImageUrl = media('ukiyoe-bg_0e0476b1.webp');
 
   const renderStars = (difficulty: number) => {
     return '★'.repeat(difficulty) + '☆'.repeat(Math.max(0, 5 - difficulty));

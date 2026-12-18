@@ -21,24 +21,24 @@ const assetManifest = JSON.parse(
 const restoredAssets = [
   'map-bg_222a82a5.webp',
   'land_mask_proper_9ec35430.png',
-  'icon_village_6f85d293.png',
-  'icon_pass_471bf4bb.png',
-  'icon_city_low_dae327a8.png',
-  'icon_city_high_d205ffe3.png',
-  'icon_capital_30187e87.png',
+  'icon_village_6f85d293.webp',
+  'icon_pass_471bf4bb.webp',
+  'icon_city_low_dae327a8.webp',
+  'icon_city_high_d205ffe3.webp',
+  'icon_capital_30187e87.webp',
   'tutorial-character_b1383674.png',
-  'ukiyoe-bg_0e0476b1.png',
+  'ukiyoe-bg_0e0476b1.webp',
   'daqigame-menu-background_6f690d21.mp4',
   'daqigame-bgm-xinyou-taixuan_81239f4e.mp3',
-  'prologue-story-music_00f145b1.wav',
-  'prologue-scene-1-burning-palace_6904b744.png',
-  'prologue-scene-2-factions-divided_938a9d86.png',
-  'prologue-scene-3-tianchi-ruins_1b8c7d3e.png',
-  'prologue-scene-4-spear-general_24504c3d.png',
-  'prologue-scene-5-wei-ying_c2031107.png',
-  'prologue-scene-6-jiang-yi_b201deec.png',
-  'prologue-scene-7-yin-zhen_9546a8a5.png',
-  'edu-lishu_c73fd8be.ttf',
+  'prologue-story-music_00f145b1.mp3',
+  'prologue-scene-1-burning-palace_6904b744.webp',
+  'prologue-scene-2-factions-divided_938a9d86.webp',
+  'prologue-scene-3-tianchi-ruins_1b8c7d3e.webp',
+  'prologue-scene-4-spear-general_24504c3d.webp',
+  'prologue-scene-5-wei-ying_c2031107.webp',
+  'prologue-scene-6-jiang-yi_b201deec.webp',
+  'prologue-scene-7-yin-zhen_9546a8a5.webp',
+  'edu-lishu_c73fd8be.woff2',
   'jiangyi-character-01_4295c9ce.jpg',
   'wei-ying-character-02_1f3e9e42.jpg',
   'li-zhongge-character-03_c5921636.jpg',
@@ -95,9 +95,9 @@ describe('原始遊戲資產回歸契約', () => {
 
   it('城池、關隘與村落圖示透過 HTML 圖像容器載入，避免 SVG image 經儲存 CDN 重新導向後破圖', () => {
     const gameMapSource = readFileSync(new URL('./pages/GameMap.tsx', import.meta.url), 'utf8');
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_pass_471bf4bb\.png/);
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_city_low_dae327a8\.png/);
-    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_village_6f85d293\.png/);
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_pass_471bf4bb\.webp/);
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_city_low_dae327a8\.webp/);
+    expect(gameMapSource).toMatch(/foreignObject[\s\S]*icon_village_6f85d293\.webp/);
     expect(gameMapSource).not.toMatch(/<image[^>]+(?:icon_pass|icon_city_|icon_village)/);
   });
 });

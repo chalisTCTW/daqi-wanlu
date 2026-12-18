@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Route, Router as WouterRouter, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { GameProvider, useGame } from "./contexts/GameContext";
@@ -13,8 +13,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { clearPendingSaveLoad } from "./lib/saveLoadGuard";
 import { MUSIC_VOLUME_CHANGE_EVENT, readMusicVolume } from "./lib/mobilePreferences";
 import { STRATEGIC_LAYOUT_STORAGE_KEY } from "./hooks/useStrategicLayout";
+import { media } from './lib/media';
 
-const GAME_BACKGROUND_MUSIC = '/manus-storage/daqigame-bgm-xinyou-taixuan_81239f4e.mp3';
+const GAME_BACKGROUND_MUSIC = media('daqigame-bgm-xinyou-taixuan_81239f4e.mp3');
 export const PROLOGUE_MUSIC_STATE_EVENT = 'daqi:prologue-music-state';
 const GAME_MUSIC_VOLUME = 0.5;
 
@@ -145,7 +146,9 @@ function App() {
       <ThemeProvider defaultTheme="dark">
         <TooltipProvider>
           <Toaster />
-          <Router />
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <Router />
+          </WouterRouter>
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

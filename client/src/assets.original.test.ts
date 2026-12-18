@@ -89,7 +89,7 @@ describe('原始遊戲資產回歸契約', () => {
   });
 
   it('風雲史錄四位人物均直接引用使用者提供的原始肖像，且不依賴外部圖片', () => {
-    codexPortraits.forEach((portrait) => expect(sources).toContain(`/manus-storage/${portrait}`));
+    codexPortraits.forEach((portrait) => expect(sources).toContain(`media('${portrait}')`));
     expect(sources).not.toMatch(/https?:\/\/[^'"`\s]+\.(?:png|jpe?g|webp)/i);
   });
 

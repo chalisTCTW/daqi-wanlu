@@ -15,6 +15,7 @@ import { MobileStrategicHud } from '../components/game/MobileStrategicHud';
 import { MobileCitySummary } from '../components/game/MobileCitySummary';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { MOBILE_UI_SCALE_STORAGE_KEY, readMobileUiScale, saveNumberPreference } from '../lib/mobilePreferences';
+import { media } from '../lib/media';
 
 /** 將既有使用者的舊版介面縮放偏好遷移至目前的 150% 可讀性基準。 */
 export function resolveGameUiScale(savedValue: string | null): number {
@@ -249,7 +250,7 @@ export function ResilientMapImage({ src, label }: { src: string; label: string }
 export function TutorialOverlay() {
   const { state, dispatch } = useGame();
   if (!state.tutorialEnabled || !state.tutorialVisible) return null;
-  const tutorialCharImg = '/manus-storage/tutorial-character_b1383674.png';
+  const tutorialCharImg = media('tutorial-character_b1383674.png');
   const handleClose = () => {
     dispatch({ type: 'TOGGLE_TUTORIAL_VISIBLE' });
   };
@@ -771,7 +772,7 @@ export default function GameMap() {
               {/* 陸地遮罩：使用從地圖提取的陸地 mask PNG，白色=陸地，黑色=海洋 */}
               <mask id="land-mask">
                 <image
-                  href="/manus-storage/land_mask_proper_9ec35430.png"
+                  href={media('land_mask_proper_9ec35430.png')}
                   width={MAP_WIDTH * scale}
                   height={MAP_HEIGHT * scale}
                   preserveAspectRatio="none"
@@ -988,7 +989,7 @@ export default function GameMap() {
                   <rect x={-3} y={-3} width={6} height={6.75} rx={1.5} fill={color} />
                   {/* 關隘圖示使用 HTML img：正式站媒體會重新導向至儲存 CDN，避免 SVG image 在該鏈路下破圖。 */}
                   <foreignObject x={-2.25} y={-2.25} width={4.5} height={4.5}>
-                    <ResilientMapImage src="/manus-storage/icon_pass_471bf4bb.png" label={pass.name} />
+                    <ResilientMapImage src={media('icon_pass_471bf4bb.png')} label={pass.name} />
                   </foreignObject>
                   {/* 金色裝飾邊框 (縮小75%) */}
                   <rect x={-2.25} y={-2.25} width={4.5} height={5.25} fill="none" stroke="#c4a35a" strokeWidth={0.3} opacity={0.5 + durabilityRatio * 0.4} rx={1} />
@@ -1064,10 +1065,10 @@ export default function GameMap() {
                   <foreignObject x={2} y={0} width={36} height={40}>
                     <ResilientMapImage
                       src={city.isCapital
-                        ? "/manus-storage/icon_capital_30187e87.png"
+                        ? media('icon_capital_30187e87.png')
                         : city.level >= 6
-                          ? "/manus-storage/icon_city_high_d205ffe3.png"
-                          : "/manus-storage/icon_city_low_dae327a8.png"}
+                          ? media('icon_city_high_d205ffe3.png')
+                          : media('icon_city_low_dae327a8.png')}
                       label={city.name}
                     />
                   </foreignObject>
@@ -1584,7 +1585,7 @@ export default function GameMap() {
                 <svg width="26" height="22" viewBox="0 0 32 28" className="village-icon">
                   {/* 茅草屋圖示改用 HTML img，與城池／關隘共用可靠的 CDN 載入方式。 */}
                   <foreignObject x={2} y={0} width={28} height={26} opacity={0.85}>
-                    <ResilientMapImage src="/manus-storage/icon_village_6f85d293.png" label={village.name} />
+                    <ResilientMapImage src={media('icon_village_6f85d293.png')} label={village.name} />
                   </foreignObject>
                   {/* 旗幟（若被佔領） */}
                   {village.ownerFactionId && (

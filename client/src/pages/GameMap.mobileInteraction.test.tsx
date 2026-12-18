@@ -84,16 +84,16 @@ describe('GameMap 行動戰略觸控流程', () => {
     const { container } = render(<GameMap />);
     const imageSources = Array.from(container.querySelectorAll('foreignObject img')).map((image) => image.getAttribute('src'));
 
-    expect(imageSources).toContain('/manus-storage/icon_capital_30187e87.png');
-    expect(imageSources).toContain('/manus-storage/icon_city_low_dae327a8.png');
-    expect(imageSources).toContain('/manus-storage/icon_pass_471bf4bb.png');
-    expect(imageSources).toContain('/manus-storage/icon_village_6f85d293.png');
+    expect(imageSources).toContain('/media/icon_capital_30187e87.png');
+    expect(imageSources).toContain('/media/icon_city_low_dae327a8.png');
+    expect(imageSources).toContain('/media/icon_pass_471bf4bb.png');
+    expect(imageSources).toContain('/media/icon_village_6f85d293.png');
     expect(container.querySelectorAll('svg image').length).toBeGreaterThan(0); // 地圖遮罩仍可使用 SVG image。
 
     for (const source of [
-      '/manus-storage/icon_city_low_dae327a8.png',
-      '/manus-storage/icon_pass_471bf4bb.png',
-      '/manus-storage/icon_village_6f85d293.png',
+      '/media/icon_city_low_dae327a8.png',
+      '/media/icon_pass_471bf4bb.png',
+      '/media/icon_village_6f85d293.png',
     ]) {
       const image = Array.from(container.querySelectorAll<HTMLImageElement>('foreignObject img')).find((candidate) => candidate.getAttribute('src') === source);
       expect(image).toBeTruthy();

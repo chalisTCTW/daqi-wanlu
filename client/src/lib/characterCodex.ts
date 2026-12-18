@@ -1,4 +1,5 @@
 import { generateTalentAbilities, type TalentAbilities } from '../../../shared/gameData';
+import { media } from './media';
 
 export type CodexStoryId = 'jiang-yi-policy' | 'jiang-yi-first-war' | 'wei-ying-court-record' | 'wei-ying-wind-sickness' | 'li-zhongge-ruined-temple' | 'li-zhongge-resist-fields' | 'bai-jingyi-cold-rain' | 'bai-jingyi-tianwu';
 
@@ -39,7 +40,7 @@ export const JIANG_YI_CODEX: CharacterCodexEntry = {
   name: '江逸',
   factionId: 'xiao',
   factionName: '蕭氏大祁',
-  portraitUrl: '/manus-storage/jiangyi-character-01_4295c9ce.jpg',
+  portraitUrl: media('jiangyi-character-01_4295c9ce.jpg'),
   birthYear: 1397,
   attributes: ['神', '法', '兵'],
   strategy: 5,
@@ -99,7 +100,7 @@ export const WEI_YING_CODEX: CharacterCodexEntry = {
   name: '魏英',
   factionId: 'an',
   factionName: '安氏丹陽',
-  portraitUrl: '/manus-storage/wei-ying-character-02_1f3e9e42.jpg',
+  portraitUrl: media('wei-ying-character-02_1f3e9e42.jpg'),
   birthYear: 1364,
   attributes: ['神', '法', '兵'],
   strategy: 5,
@@ -150,7 +151,7 @@ export const LI_ZHONGGE_CODEX: CharacterCodexEntry = {
   name: '李重葛',
   factionId: 'xiao',
   factionName: '蕭氏大祁',
-  portraitUrl: '/manus-storage/li-zhongge-character-03_c5921636.jpg',
+  portraitUrl: media('li-zhongge-character-03_c5921636.jpg'),
   birthYear: 1399,
   attributes: ['神', '法', '儒'],
   strategy: 5,
@@ -195,7 +196,7 @@ export const BAI_JINGYI_CODEX: CharacterCodexEntry = {
   name: '白靜伊',
   factionId: 'an',
   factionName: '安氏丹陽',
-  portraitUrl: '/manus-storage/bai-jingyi-character-04_f93a9925.jpg',
+  portraitUrl: media('bai-jingyi-character-04_f93a9925.jpg'),
   birthYear: 1415,
   attributes: ['神', '法', '兵'],
   strategy: 5,

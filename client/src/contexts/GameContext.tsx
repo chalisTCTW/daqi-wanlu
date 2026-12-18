@@ -1,9 +1,8 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
-import { trpc } from '../lib/trpc';
 import { getCodexEntry } from '../lib/characterCodex';
-import { OFFLINE_BUILD, getOfflineProfile, saveOfflineProfile } from '../lib/offlineStorage';
+import { getOfflineProfile, saveOfflineProfile } from '../lib/offlineStorage';
 
 export const PEACE_TRUCE_MONTHS = 12;
 export const PEACE_TRUCE_DURATION_MS = PEACE_TRUCE_MONTHS * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
@@ -7377,17 +7376,11 @@ const GameContext = createContext<GameContextType | null>(null);
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const lastTickRef = useRef<number>(Date.now());
-  const playerQuery = trpc.player.me.useQuery(undefined, { retry: false, staleTime: 60_000, enabled: !OFFLINE_BUILD });
-  // 首頁單元測試會以精簡 player API mock 掛載 GameProvider；正式 tRPC client 一律提供 codex router。
-  const codexApi = (trpc as any).codex;
-  const accountCodexQuery = codexApi?.get?.useQuery(undefined, { enabled: !OFFLINE_BUILD && Boolean(playerQuery.data), staleTime: 0 });
-  const syncAccountCodex = codexApi?.sync?.useMutation();
-  const lastSyncedCodexRef = useRef<string>('');
   const offlineProfileLoadedRef = useRef(false);
   const lastPersistedOfflineCodexRef = useRef<string>('');
 
   useEffect(() => {
-    if (!OFFLINE_BUILD || offlineProfileLoadedRef.current) return;
+    if (offlineProfileLoadedRef.current) return;
     offlineProfileLoadedRef.current = true;
     const profile = getOfflineProfile();
     lastPersistedOfflineCodexRef.current = JSON.stringify(profile.characterCodex || {});
@@ -7396,7 +7389,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!OFFLINE_BUILD || !offlineProfileLoadedRef.current) return;
+    if (!offlineProfileLoadedRef.current) return;
     const serialized = JSON.stringify(state.characterCodex || {});
     const nickname = state.playerNickname || getOfflineProfile().nickname;
     if (serialized === lastPersistedOfflineCodexRef.current && nickname === getOfflineProfile().nickname) return;
@@ -7404,26 +7397,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       lastPersistedOfflineCodexRef.current = serialized;
     }
   }, [state.characterCodex, state.playerNickname]);
-
-  useEffect(() => {
-    if (OFFLINE_BUILD || !playerQuery.data || !accountCodexQuery?.data?.progress) return;
-    dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress: accountCodexQuery.data.progress });
-  }, [playerQuery.data?.id, accountCodexQuery?.data?.progress]);
-
-  useEffect(() => {
-    if (OFFLINE_BUILD || !playerQuery.data || !syncAccountCodex) {
-      lastSyncedCodexRef.current = '';
-      return;
-    }
-    const serialized = JSON.stringify(state.characterCodex || {});
-    if (serialized === lastSyncedCodexRef.current) return;
-    syncAccountCodex.mutate({ progress: state.characterCodex || {} }, {
-      onSuccess: ({ progress }: { progress: AccountCodexProgress }) => {
-        lastSyncedCodexRef.current = JSON.stringify(progress);
-        dispatch({ type: 'MERGE_ACCOUNT_CODEX', progress });
-      },
-    });
-  }, [playerQuery.data?.id, state.characterCodex, syncAccountCodex]);
 
   useEffect(() => {
     if (state.phase !== 'playing') {

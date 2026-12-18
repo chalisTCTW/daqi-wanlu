@@ -3,9 +3,9 @@ import React from 'react';
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { gameContextMock, autoSaveMutateAsync } = vi.hoisted(() => ({
+const { gameContextMock, saveOfflineGame } = vi.hoisted(() => ({
   gameContextMock: { current: null as any },
-  autoSaveMutateAsync: vi.fn(),
+  saveOfflineGame: vi.fn(),
 }));
 
 vi.mock('../../contexts/GameContext', async (importOriginal) => {
@@ -13,17 +13,10 @@ vi.mock('../../contexts/GameContext', async (importOriginal) => {
   return { ...actual, useGame: () => gameContextMock.current };
 });
 
-vi.mock('../../lib/trpc', () => ({
-  trpc: {
-    saves: {
-      save: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
-      autoSave: { useMutation: () => ({ mutateAsync: autoSaveMutateAsync, isPending: false }) },
-      delete: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
-      load: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
-      list: { useQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }) },
-    },
-  },
-}));
+vi.mock('../../lib/offlineStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/offlineStorage')>();
+  return { ...actual, saveOfflineGame };
+});
 
 import { TopBar } from './TopBar';
 
@@ -56,30 +49,30 @@ describe('TopBar 阻塞事件檢查點自動保存', () => {
     vi.clearAllMocks();
   });
 
-  it('宗府出生通知出現時會立即將完整檢查點送入自動存檔程序', async () => {
-    autoSaveMutateAsync.mockResolvedValue({ id: 1, saveName: '自動存檔', updatedAt: new Date() });
+  it('宗府出生通知出現時會立即將完整檢查點寫入本機自動存檔', async () => {
+    saveOfflineGame.mockReturnValue({ id: 'offline-auto-save', saveName: '自動存檔' });
     const state = birthCheckpointState();
     gameContextMock.current = { state, dispatch: vi.fn() };
 
     render(<TopBar />);
 
-    await waitFor(() => expect(autoSaveMutateAsync).toHaveBeenCalledTimes(1));
-    const payload = autoSaveMutateAsync.mock.calls[0][0];
-    expect(payload).toMatchObject({ era: 'tianming', factionId: 'xiao' });
+    await waitFor(() => expect(saveOfflineGame).toHaveBeenCalledTimes(1));
+    const payload = saveOfflineGame.mock.calls[0][0];
+    expect(payload).toMatchObject({ era: 'tianming', factionId: 'xiao', isAutoSave: true });
     const persisted = JSON.parse(payload.gameData);
     expect(persisted.pendingRoyalBirthNotification).toEqual(state.pendingRoyalBirthNotification);
     expect(persisted.pendingEventCheckpoint).toEqual(state.pendingEventCheckpoint);
   });
 
-  it('首個自動保存請求暫態失敗時會重試同一個出生檢查點', async () => {
-    autoSaveMutateAsync
-      .mockRejectedValueOnce(new Error('temporary gateway failure'))
-      .mockResolvedValueOnce({ id: 2, saveName: '自動存檔', updatedAt: new Date() });
+  it('同一個檢查點重新渲染時不會重複寫入', async () => {
+    saveOfflineGame.mockReturnValue({ id: 'offline-auto-save', saveName: '自動存檔' });
     gameContextMock.current = { state: birthCheckpointState(), dispatch: vi.fn() };
 
-    render(<TopBar />);
-
-    await waitFor(() => expect(autoSaveMutateAsync).toHaveBeenCalledTimes(2));
-    expect(autoSaveMutateAsync.mock.calls[0][0]).toEqual(autoSaveMutateAsync.mock.calls[1][0]);
+    const view = render(<TopBar />);
+    await waitFor(() => expect(saveOfflineGame).toHaveBeenCalledTimes(1));
+    gameContextMock.current = { ...gameContextMock.current, state: { ...gameContextMock.current.state } };
+    view.rerender(<TopBar />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saveOfflineGame).toHaveBeenCalledTimes(1);
   });
 });

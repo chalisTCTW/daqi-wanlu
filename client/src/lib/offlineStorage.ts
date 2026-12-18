@@ -1,7 +1,5 @@
 import type { AccountCodexProgress } from '../contexts/GameContext';
 
-export const OFFLINE_BUILD = import.meta.env.VITE_DAQI_OFFLINE_BUILD === '1';
-
 const STORAGE_PREFIX = 'daqi-offline:v1';
 const PROFILE_KEY = `${STORAGE_PREFIX}:profile`;
 const SAVES_KEY = `${STORAGE_PREFIX}:saves`;

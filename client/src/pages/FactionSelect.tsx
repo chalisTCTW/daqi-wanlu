@@ -3,6 +3,7 @@ import React from 'react';
 import { useGame } from '../contexts/GameContext';
 import { ERA_CONFIGS, GAME_CONSTANTS, MAP_NODES, MAP_WIDTH, MAP_HEIGHT, MAP_IMAGE, ROADS, PASSES, getEraConfig, getRoadWaypoints, TERRITORY_POLYGONS, type FactionConfig } from '../../../shared/gameData';
 import { formatK } from '../lib/utils';
+import { media } from '../lib/media';
 
 // 與遊戲內相同的去飽和色函數
 function desaturateColor(hex: string, factor: number): string {
@@ -17,8 +18,8 @@ function desaturateColor(hex: string, factor: number): string {
 }
 
 // 陸地遮罩 PNG（與遊戲內相同）
-const LAND_MASK_URL = '/manus-storage/land_mask_proper_9ec35430.png';
-const MENU_BACKGROUND_VIDEO = '/manus-storage/daqigame-menu-background_6f690d21.mp4';
+const LAND_MASK_URL = media('land_mask_proper_9ec35430.png');
+const MENU_BACKGROUND_VIDEO = media('daqigame-menu-background_6f690d21.mp4');
 
 export default function FactionSelect() {
   const { state, dispatch } = useGame();
@@ -46,7 +47,7 @@ export default function FactionSelect() {
     }
   };
 
-  const backgroundImageUrl = '/manus-storage/ukiyoe-bg_0e0476b1.png';
+  const backgroundImageUrl = media('ukiyoe-bg_0e0476b1.png');
 
   const renderStars = (difficulty: number) => {
     return '★'.repeat(difficulty) + '☆'.repeat(Math.max(0, 5 - difficulty));

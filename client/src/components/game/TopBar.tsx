@@ -10,8 +10,7 @@ import {
   markPendingSaveLoad,
   parseLoadableGameSnapshot,
 } from '../../lib/saveLoadGuard';
-import { OFFLINE_BUILD, createOfflineBackup, deleteOfflineGame, listOfflineSaves, loadOfflineGame, restoreOfflineBackup, saveOfflineGame, type OfflineBackup, type OfflineSaveRecord } from '../../lib/offlineStorage';
-import { trpc } from '../../lib/trpc';
+import { createOfflineBackup, deleteOfflineGame, listOfflineSaves, loadOfflineGame, restoreOfflineBackup, saveOfflineGame, type OfflineBackup, type OfflineSaveRecord } from '../../lib/offlineStorage';
 import { CharacterCodexPanel } from './CharacterCodexPanel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -50,12 +49,7 @@ export function TopBar() {
   const [showFileDialog, setShowFileDialog] = useState(false);
   const [fileDialogTab, setFileDialogTab] = useState<'save' | 'load'>('save');
   const [saveName, setSaveName] = useState('');
-  const saveMutation = trpc.saves.save.useMutation();
-  const autoSaveMutation = trpc.saves.autoSave.useMutation();
-  const deleteMutation = trpc.saves.delete.useMutation();
-  const loadMutation = trpc.saves.load.useMutation();
-  const savesQuery = trpc.saves.list.useQuery(undefined, { refetchOnMount: true, staleTime: 0, retry: 1, enabled: !OFFLINE_BUILD });
-  const [offlineSaves, setOfflineSaves] = useState<OfflineSaveRecord[]>(() => OFFLINE_BUILD ? listOfflineSaves() : []);
+  const [offlineSaves, setOfflineSaves] = useState<OfflineSaveRecord[]>(() => listOfflineSaves());
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [pendingBackupImport, setPendingBackupImport] = useState<OfflineBackup | null>(null);
@@ -65,13 +59,8 @@ export function TopBar() {
 
   if (!playerFaction) return null;
 
-  const displayedSaves = OFFLINE_BUILD ? offlineSaves : (savesQuery.data || []);
-  const savesLoading = OFFLINE_BUILD ? false : savesQuery.isLoading;
-  const savesError = OFFLINE_BUILD ? false : savesQuery.isError;
-  const refreshSaves = () => {
-    if (OFFLINE_BUILD) setOfflineSaves(listOfflineSaves());
-    else void savesQuery.refetch();
-  };
+  const displayedSaves = offlineSaves;
+  const refreshSaves = () => setOfflineSaves(listOfflineSaves());
 
   const handleExportOfflineBackup = () => {
     const backup = createOfflineBackup();
@@ -134,29 +123,15 @@ export function TopBar() {
     setSaveSuccess('');
     try {
       const gameData = JSON.stringify(state);
-      if (OFFLINE_BUILD) {
-        const saved = saveOfflineGame({
-          saveName: saveName.trim(),
-          era: state.era,
-          factionId: state.playerFactionId || '',
-          gameData,
-          isAutoSave: false,
-        });
-        if (!saved) throw new Error('裝置儲存空間不足或無法寫入本機存檔。');
-        setSaveSuccess(`已保存至本機！${saved.saveName}`);
-        setSaveName('');
-        refreshSaves();
-        setTimeout(() => setSaveSuccess(''), 3000);
-        return;
-      }
-      const result = await saveMutation.mutateAsync({
+      const saved = saveOfflineGame({
         saveName: saveName.trim(),
         era: state.era,
         factionId: state.playerFactionId || '',
         gameData,
         isAutoSave: false,
       });
-      setSaveSuccess(`存檔成功！${result.saveName}`);
+      if (!saved) throw new Error('裝置儲存空間不足或無法寫入本機存檔。');
+      setSaveSuccess(`已保存至本機！${saved.saveName}`);
       setSaveName('');
       refreshSaves();
       setTimeout(() => setSaveSuccess(''), 3000);
@@ -169,9 +144,7 @@ export function TopBar() {
     setSaveError('');
     setSaveSuccess('');
     try {
-      const save = OFFLINE_BUILD
-        ? loadOfflineGame(String(saveId))
-        : await loadMutation.mutateAsync({ id: Number(saveId) });
+      const save = loadOfflineGame(String(saveId));
       if (!save || !save.gameData) {
         setSaveError(LOAD_FAILURE_MESSAGE);
         return;
@@ -189,11 +162,7 @@ export function TopBar() {
 
   const handleDeleteSave = async (saveId: string | number) => {
     try {
-      if (OFFLINE_BUILD) {
-        if (!deleteOfflineGame(String(saveId))) throw new Error('本機存檔不存在或無法刪除。');
-      } else {
-        await deleteMutation.mutateAsync({ id: Number(saveId) });
-      }
+      if (!deleteOfflineGame(String(saveId))) throw new Error('本機存檔不存在或無法刪除。');
       refreshSaves();
     } catch (e: any) {
       setSaveError(e.message || '刪除失敗');
@@ -215,25 +184,11 @@ export function TopBar() {
           factionId: checkpointState.playerFactionId || '',
           gameData,
         };
-        let lastError: unknown;
-        if (OFFLINE_BUILD) {
-          if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
-            console.error('本機事件檢查點自動保存失敗');
-            return;
-          }
-          lastPersistedCheckpointIdRef.current = checkpoint.id;
+        if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
+          console.error('本機事件檢查點自動保存失敗');
           return;
         }
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          try {
-            await autoSaveMutation.mutateAsync(payload);
-            lastPersistedCheckpointIdRef.current = checkpoint.id;
-            return;
-          } catch (error) {
-            lastError = error;
-          }
-        }
-        console.error('阻塞事件檢查點自動保存失敗', lastError);
+        lastPersistedCheckpointIdRef.current = checkpoint.id;
       })
       .then(() => undefined)
       .catch(() => undefined);
@@ -253,13 +208,9 @@ export function TopBar() {
             factionId: latestState.playerFactionId || '',
             gameData,
           };
-          if (OFFLINE_BUILD) {
-            if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
-              throw new Error('本機定時自動存檔無法寫入。');
-            }
-            return;
+          if (!saveOfflineGame({ ...payload, saveName: '自動存檔', isAutoSave: true })) {
+            throw new Error('本機定時自動存檔無法寫入。');
           }
-          await autoSaveMutation.mutateAsync(payload);
         })
         .then(() => undefined)
         .catch(() => undefined);
@@ -541,7 +492,7 @@ export function TopBar() {
                 {saveSuccess}
               </div>
             )}
-            {OFFLINE_BUILD && (
+            {(
               <section style={{ marginBottom: 16, padding: 12, border: '1px solid #c4a35a33', borderRadius: 6, background: 'rgba(64,53,32,0.25)' }}>
                 <strong style={{ display: 'block', color: '#e8d5b7', fontSize: 15, marginBottom: 5 }}>離線備份</strong>
                 <p style={{ color: '#bcae8d', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>備份包含本機玩家、風雲史錄、靈蘊與所有存檔；換機前請先匯出。</p>
@@ -552,7 +503,7 @@ export function TopBar() {
                 </div>
               </section>
             )}
-            {OFFLINE_BUILD && pendingBackupImport && (
+            {pendingBackupImport && (
               <section style={{ marginBottom: 16, padding: 12, border: '1px solid #e08b4f88', borderRadius: 6, background: 'rgba(112,64,28,0.22)' }} role="alert">
                 <strong style={{ display: 'block', color: '#ffd09b', fontSize: 15, marginBottom: 5 }}>確認還原本機備份</strong>
                 <p style={{ color: '#e8d5b7', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>此備份含 {pendingBackupImport.saves.length} 份存檔。確認後會取代目前裝置的存檔與圖鑑／靈蘊進度，無法復原。</p>
@@ -588,7 +539,7 @@ export function TopBar() {
                 />
                 <button
                   onClick={handleSave}
-                  disabled={!saveName.trim() || (!OFFLINE_BUILD && saveMutation.isPending)}
+                  disabled={!saveName.trim()}
                   className="ancient-btn"
                   style={{
                     width: '100%',
@@ -600,12 +551,10 @@ export function TopBar() {
                     marginBottom: 16,
                   }}
                 >
-                  {!OFFLINE_BUILD && saveMutation.isPending ? '保存中...' : OFFLINE_BUILD ? '保存至本機' : '保存'}
+                  保存至本機
                 </button>
                 <div style={{ borderTop: '1px solid #c4a35a22', paddingTop: 12 }}>
                   <div style={{ color: '#8a8070', fontSize: 13, marginBottom: 8 }}>現有存檔（點擊可讀取）：</div>
-                  {savesLoading && <div style={{ color: '#8a8070', fontSize: 13 }}>載入中...</div>}
-                  {savesError && <div style={{ color: '#e8654a', fontSize: 13 }}>讀取存檔列表失敗：{String(savesQuery.error)}</div>}
                   {displayedSaves.length === 0 && (
                     <div style={{ color: '#8a8070', fontSize: 13 }}>暫無存檔</div>
                   )}
@@ -641,8 +590,6 @@ export function TopBar() {
             {/* Load tab */}
             {fileDialogTab === 'load' && (
               <div>
-                {savesLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
-                {savesError && <div style={{ color: '#e8654a', textAlign: 'center', fontSize: 13 }}>讀取失敗：{String(savesQuery.error)}</div>}
                 {displayedSaves.length === 0 && (
                   <div style={{ color: '#8a8070', textAlign: 'center' }}>暫無存檔</div>
                 )}
@@ -683,7 +630,6 @@ export function TopBar() {
                     </button>
                   </div>
                 ))}
-                {loadMutation.isPending && <div style={{ color: '#c4a35a', textAlign: 'center', fontSize: 13, marginTop: 8 }}>讀檔中...</div>}
               </div>
             )}
 

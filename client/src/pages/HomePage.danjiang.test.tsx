@@ -3,38 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { registerMutation, loginMutation, loadMutation, playerMeQuery, savesQuery } = vi.hoisted(() => ({
-  registerMutation: vi.fn(),
-  loginMutation: vi.fn(),
-  loadMutation: vi.fn(),
-  playerMeQuery: { data: null as { id: number; nickname: string } | null, isLoading: false },
-  savesQuery: { data: [] as any[], isLoading: false, refetch: vi.fn() },
-}));
-
-vi.mock('../lib/trpc', () => ({
-  trpc: {
-    player: {
-      me: {
-        useQuery: () => playerMeQuery,
-      },
-      login: {
-        useMutation: () => ({ mutateAsync: loginMutation, isPending: false }),
-      },
-      register: {
-        useMutation: () => ({ mutateAsync: registerMutation, isPending: false }),
-      },
-    },
-    saves: {
-      list: {
-        useQuery: () => savesQuery,
-      },
-      load: {
-        useMutation: () => ({ mutateAsync: loadMutation, isPending: false }),
-      },
-    },
-  },
-}));
-
+import { saveOfflineGame } from '../lib/offlineStorage';
 import { GameProvider } from '../contexts/GameContext';
 import HomePage from './HomePage';
 
@@ -48,12 +17,6 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
-    registerMutation.mockResolvedValue({ id: 48, nickname: '丹江驗證玩家' });
-    loginMutation.mockResolvedValue({ id: 49, nickname: '讀檔驗證玩家' });
-    loadMutation.mockReset();
-    playerMeQuery.data = null;
-    savesQuery.data = [];
-    savesQuery.refetch.mockReset();
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -62,9 +25,6 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     cleanup();
     vi.useRealTimers();
     localStorage.clear();
-    registerMutation.mockReset();
-    loadMutation.mockReset();
-    savesQuery.refetch.mockReset();
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -89,7 +49,7 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     const videos = Array.from(container.querySelectorAll('video')) as HTMLVideoElement[];
     expect(videos).toHaveLength(2);
     videos.forEach((video) => {
-      expect(video.src).toContain('/manus-storage/daqigame-menu-background_6f690d21.mp4');
+      expect(video.src).toContain('/media/daqigame-menu-background_6f690d21.mp4');
     });
     expect(container.innerHTML).toContain('EduLishu');
   });
@@ -101,14 +61,13 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
       </GameProvider>,
     );
 
-    expect(screen.getByRole('button', { name: '註冊帳號' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '設定本機玩家' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '開始新存檔' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '註冊帳號' }));
+    fireEvent.click(screen.getByRole('button', { name: '設定本機玩家' }));
     await completeCloudTransition();
 
-    fireEvent.change(screen.getByPlaceholderText('玩家暱稱'), { target: { value: '丹江驗證玩家' } });
-    fireEvent.change(screen.getByPlaceholderText('密碼'), { target: { value: 'safe-test-password' } });
-    fireEvent.click(screen.getByRole('button', { name: '註冊並開始' }));
+    fireEvent.change(screen.getByPlaceholderText('本機玩家名稱'), { target: { value: '丹江驗證玩家' } });
+    fireEvent.click(screen.getByRole('button', { name: '使用本機資料開始' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -143,11 +102,10 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
       </GameProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '註冊帳號' }));
+    fireEvent.click(screen.getByRole('button', { name: '設定本機玩家' }));
     await completeCloudTransition();
-    fireEvent.change(screen.getByPlaceholderText('玩家暱稱'), { target: { value: '序章驗證玩家' } });
-    fireEvent.change(screen.getByPlaceholderText('密碼'), { target: { value: 'safe-test-password' } });
-    fireEvent.click(screen.getByRole('button', { name: '註冊並開始' }));
+    fireEvent.change(screen.getByPlaceholderText('本機玩家名稱'), { target: { value: '序章驗證玩家' } });
+    fireEvent.click(screen.getByRole('button', { name: '使用本機資料開始' }));
     await act(async () => { await Promise.resolve(); });
     await completeCloudTransition();
 
@@ -170,30 +128,13 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '讀取存檔' }));
     await completeCloudTransition();
-    expect(screen.getByText('登入以讀取存檔')).toBeTruthy();
-
-    fireEvent.change(screen.getByPlaceholderText('玩家暱稱'), { target: { value: '讀檔驗證玩家' } });
-    fireEvent.change(screen.getByPlaceholderText('密碼'), { target: { value: 'safe-test-password' } });
-    fireEvent.click(screen.getByRole('button', { name: '登入' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    await completeCloudTransition();
 
     expect(screen.getByRole('heading', { name: '讀取存檔' })).toBeTruthy();
     expect(screen.queryByLabelText('大祁萬年錄劇情序幕')).toBeNull();
   });
 
   it('毀損快照讀取失敗時保留在讀檔清單並只顯示固定錯誤訊息', async () => {
-    playerMeQuery.data = { id: 49, nickname: '讀檔驗證玩家' };
-    savesQuery.data = [{
-      id: 7601,
-      saveName: '毀損快照測試',
-      era: 'danjiang',
-      factionId: 'qi',
-      updatedAt: Date.UTC(2026, 7, 16),
-    }];
-    loadMutation.mockResolvedValue({ gameData: '{' });
+    saveOfflineGame({ saveName: '毀損快照測試', era: 'danjiang', factionId: 'qi', gameData: '{', isAutoSave: false });
 
     render(
       <GameProvider>
@@ -224,29 +165,9 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     expect(screen.getByRole('heading', { name: '讀取存檔' })).toBeTruthy();
     expect(screen.getByText('讀取檔案失敗')).toBeTruthy();
     expect(sessionStorage.getItem('daqi:pending-save-load')).toBeNull();
-    expect(savesQuery.refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('登入時可選擇記住我，並將選擇安全傳給登入程序', async () => {
-    render(
-      <GameProvider>
-        <HomePage />
-      </GameProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '開始新存檔' }));
-    await completeCloudTransition();
-    fireEvent.change(screen.getByPlaceholderText('玩家暱稱'), { target: { value: '記住我玩家' } });
-    fireEvent.change(screen.getByPlaceholderText('密碼'), { target: { value: 'safe-test-password' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /記住我/ }));
-    fireEvent.click(screen.getByRole('button', { name: '登入' }));
-    await act(async () => { await Promise.resolve(); });
-
-    expect(loginMutation).toHaveBeenCalledWith({ nickname: '記住我玩家', password: 'safe-test-password', rememberMe: true });
-  });
-
-  it('受信任裝置已有有效登入時，可直接略過登入表單進入新遊戲序幕', async () => {
-    playerMeQuery.data = { id: 77, nickname: '已記住玩家' };
+  it('開始新存檔不需要帳號，直接進入劇情序幕', async () => {
     render(
       <GameProvider>
         <HomePage />
@@ -256,6 +177,6 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     fireEvent.click(screen.getByRole('button', { name: '開始新存檔' }));
     await completeCloudTransition();
     expect(screen.getByLabelText('大祁萬年錄劇情序幕')).toBeTruthy();
-    expect(screen.queryByPlaceholderText('玩家暱稱')).toBeNull();
+    expect(screen.queryByPlaceholderText('本機玩家名稱')).toBeNull();
   });
 });

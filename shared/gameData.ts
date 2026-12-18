@@ -128,7 +128,7 @@ export interface ArmyDef {
 
 export const MAP_WIDTH = 2048;
 export const MAP_HEIGHT = 1458;
-export const MAP_IMAGE = '/manus-storage/map-bg_222a82a5.webp';
+export const MAP_IMAGE = `${import.meta.env.BASE_URL}media/map-bg_222a82a5.webp`;
 
 // 所有城鎮節點（新版地圖 - 6首都 + 58城鎮 = 64節點）
 // 根據新版_城鎮.webp 偵測座標

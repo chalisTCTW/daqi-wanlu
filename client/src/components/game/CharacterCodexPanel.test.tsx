@@ -19,7 +19,7 @@ describe('風雲史錄江逸面板', () => {
     expect(screen.getByText('待解鎖・致君上')).toBeTruthy();
     expect(screen.getByText('待解鎖・大井川戰報')).toBeTruthy();
     expect(screen.getAllByAltText('江逸原始角色肖像')).toHaveLength(2);
-    expect(screen.getAllByAltText('江逸原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/jiangyi-character-01_4295c9ce.jpg')).toBe(true);
+    expect(screen.getAllByAltText('江逸原始角色肖像').every((image) => image.getAttribute('src') === '/media/jiangyi-character-01_4295c9ce.jpg')).toBe(true);
   });
 
   it('提供返回戰局操作', () => {
@@ -68,7 +68,7 @@ describe('風雲史錄江逸面板', () => {
     render(<CharacterCodexPanel state={state} onClose={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: '魏英' })).toBeTruthy();
-    expect(screen.getAllByAltText('魏英原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/wei-ying-character-02_1f3e9e42.jpg')).toBe(true);
+    expect(screen.getAllByAltText('魏英原始角色肖像').every((image) => image.getAttribute('src') === '/media/wei-ying-character-02_1f3e9e42.jpg')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：朝會記事' }));
     expect(screen.getByText('解鎖條件：任命魏英為任一朝臣，並由他主持任一項政策。')).toBeTruthy();
   });
@@ -116,7 +116,7 @@ describe('風雲史錄江逸面板', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '查看人物圖鑑：李重葛，已收錄' }));
     expect(screen.getByRole('heading', { name: '李重葛' })).toBeTruthy();
-    expect(screen.getAllByAltText('李重葛原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/li-zhongge-character-03_c5921636.jpg')).toBe(true);
+    expect(screen.getAllByAltText('李重葛原始角色肖像').every((image) => image.getAttribute('src') === '/media/li-zhongge-character-03_c5921636.jpg')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：破廟' }));
     expect(screen.getByText('解鎖條件：任命李重葛為司丞，且完成玩家的第一項法家政策。')).toBeTruthy();
   });
@@ -166,7 +166,7 @@ describe('風雲史錄江逸面板', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '查看人物圖鑑：白靜伊，已收錄' }));
     expect(screen.getByRole('heading', { name: '白靜伊' })).toBeTruthy();
-    expect(screen.getAllByAltText('白靜伊原始角色肖像').every((image) => image.getAttribute('src') === '/manus-storage/bai-jingyi-character-04_f93a9925.jpg')).toBe(true);
+    expect(screen.getAllByAltText('白靜伊原始角色肖像').every((image) => image.getAttribute('src') === '/media/bai-jingyi-character-04_f93a9925.jpg')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: '查看解鎖條件人物篇：丹陽府，寒雨' }));
     expect(screen.getByText('解鎖條件：以安氏丹陽任命白靜伊，並完成一次對蕭氏大祁的出使示好。')).toBeTruthy();
   });

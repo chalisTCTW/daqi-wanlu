@@ -122,7 +122,7 @@ describe('MobileStrategicHud 高風險命令確認', () => {
     });
 
     const view = render(<MobileStrategicHud commandTargetId={null} onClearCommandTarget={vi.fn()} interfaceScale={90} onInterfaceScaleChange={onInterfaceScaleChange} />);
-    fireEvent.click(within(view.container).getByRole('button', { name: /更多/ }));
+    fireEvent.click(within(view.container).getByRole('button', { name: /系統/ }));
     expect(within(view.container).getByText('介面大小')).toBeTruthy();
     const slider = within(view.container).getByRole('slider', { name: '調整行動介面大小' });
     fireEvent.change(slider, { target: { value: '85' } });

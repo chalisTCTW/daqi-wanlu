@@ -75,7 +75,7 @@ describe('風雲史錄：江逸', () => {
     expect(nextNotification.pendingCodexNotification).toMatchObject({ entryId: 't-li-zhong-ge', title: '風雲史錄・李重葛' });
   });
 
-  it('江逸以丞相身分主持第一項政策時解鎖致君上，並產生可保存通知', () => {
+  it('江逸以丞相身分主持第一項政策時解鎖致君上，並產生可保存通知（不中斷推演）', () => {
     const state = createJiangYiState();
     const policy = POLICY_TREES.find((entry) => !entry.prerequisite);
     expect(policy).toBeDefined();
@@ -93,7 +93,7 @@ describe('風雲史錄：江逸', () => {
       storyId: 'jiang-yi-policy',
       title: '江逸・致君上',
     });
-    expect(next.phase).toBe('paused');
+    expect(next.phase).not.toBe('paused');
   });
 
   it('只有江逸統兵、玩家首次戰勝安氏丹陽並觸發求和時解鎖大井川戰報', () => {

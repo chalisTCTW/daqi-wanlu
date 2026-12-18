@@ -54,9 +54,11 @@ describe('GameMap 行動戰略觸控流程', () => {
     fireEvent.touchEnd(canvas, { touches: [] });
     expect(Number(canvas.getAttribute('data-map-scale'))).toBeGreaterThan(initialScale);
 
-    const armySelectButton = screen.getByRole('button', { name: '選取行動測試軍' });
-    expect((armySelectButton as HTMLElement).style.width).toBe('44px');
-    expect((armySelectButton as HTMLElement).style.height).toBe('44px');
+    const stationedCount = Object.values(state.armies).filter((candidate: any) => candidate.factionId === 'xiao' && candidate.stationedAt === army.stationedAt).length;
+    const groupFlag = screen.getByRole('button', { name: `${state.cities[army.stationedAt].name}駐軍 ${stationedCount} 支` });
+    expect(groupFlag.className).toContain('mobile-army-flag');
+    fireEvent.click(groupFlag);
+    const armySelectButton = screen.getByRole('menuitem', { name: '選取行動測試軍' });
     fireEvent.click(armySelectButton);
     expect(dispatch).toHaveBeenCalledWith({ type: 'SELECT_ARMY', armyId: army.id });
 

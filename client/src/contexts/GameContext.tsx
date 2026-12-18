@@ -2502,7 +2502,6 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
         ...spiritCheckedState,
         pendingCodexNotification: nextNotification,
         pendingCodexNotifications: remainingNotifications,
-        phase: nextNotification ? 'paused' : 'playing',
       };
     }
     case 'USE_SIEGE_TACTIC': {
@@ -6155,7 +6154,6 @@ function unlockJiangYiCodexStory(state: GameState, storyId: 'jiang-yi-policy' | 
     : { title: '江逸・大井川戰報', message: '江逸統兵擊潰安氏丹陽並迫使其求和，人物篇「大井川戰報」已解鎖。' };
   return {
     ...state,
-    phase: 'paused',
     characterCodex: {
       ...(state.characterCodex || {}),
       [entryId]: {
@@ -6182,7 +6180,6 @@ function unlockWeiYingCodexStory(state: GameState, storyId: 'wei-ying-court-reco
     : { title: '魏英・風疾', message: '魏英完成政策並統領軍隊完成訓練，人物篇「風疾」已解鎖。' };
   return {
     ...state,
-    phase: 'paused',
     characterCodex: {
       ...(state.characterCodex || {}),
       [entryId]: {
@@ -6237,7 +6234,6 @@ function maybeUnlockCodexSpirit(state: GameState, entryId: string): GameState {
   const unlockedAt = Date.now();
   const nextState: GameState = {
     ...state,
-    phase: 'paused',
     characterCodex: {
       ...(state.characterCodex || {}),
       [entryId]: { ...progress, spiritUnlockedAt: unlockedAt },
@@ -6326,7 +6322,6 @@ function unlockLiZhonggeCodexStory(state: GameState, storyId: 'li-zhongge-ruined
     : { title: '李重葛・抗田', message: '李重葛見證三項法家政策完成，人物篇「抗田」已解鎖。' };
   return enqueueCodexNotification({
     ...state,
-    phase: 'paused',
     characterCodex: {
       ...(state.characterCodex || {}),
       [entryId]: {
@@ -6398,7 +6393,6 @@ function unlockBaiJingyiCodexStory(state: GameState, storyId: 'bai-jingyi-cold-r
     : { title: '白靜伊・天武', message: '白靜伊見證安氏攻佔天武城，人物篇「天武」已解鎖。' };
   return enqueueCodexNotification({
     ...state,
-    phase: 'paused',
     characterCodex: {
       ...(state.characterCodex || {}),
       [entryId]: {

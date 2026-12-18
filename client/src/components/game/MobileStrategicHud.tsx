@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { formatK } from '../../lib/utils';
 import { GAME_CONSTANTS } from '../../../../shared/gameData';
@@ -15,14 +15,7 @@ type DrawerName = 'status' | 'menu' | null;
 
 const actionButtonStyle: React.CSSProperties = {
   minHeight: 44,
-  borderRadius: 10,
-  border: '1px solid rgba(225, 194, 122, 0.5)',
-  background: 'linear-gradient(180deg, rgba(53, 49, 69, 0.96), rgba(28, 29, 44, 0.98))',
-  color: '#f7e7bd',
-  fontFamily: "'Noto Sans TC', sans-serif",
-  fontSize: 14,
-  fontWeight: 800,
-  letterSpacing: '0.04em',
+  fontSize: 15,
 };
 
 export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, interfaceScale = 100, onInterfaceScaleChange = () => {} }: MobileStrategicHudProps) {
@@ -30,6 +23,9 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
   const [drawer, setDrawer] = useState<DrawerName>(null);
   const [pendingCommand, setPendingCommand] = useState<'deploy' | 'attack' | 'supply' | null>(null);
   const [showCodex, setShowCodex] = useState(false);
+  const [cabinetOpen, setCabinetOpen] = useState(false);
+  const [confirmHome, setConfirmHome] = useState(false);
+  useEffect(() => { setCabinetOpen(false); }, [state.selectedNodeId, state.selectedArmyId, drawer]);
   const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
   const selectedArmy = state.selectedArmyId ? state.armies[state.selectedArmyId] : null;
   const isPlayerArmy = Boolean(selectedArmy && selectedArmy.factionId === state.playerFactionId);
@@ -46,7 +42,15 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
   const supplyAmount = selectedArmy && playerFaction
     ? Math.min(1000, Math.max(0, (selectedArmy.targetTroops || selectedArmy.troops) - selectedArmy.troops), playerFaction.troops)
     : 0;
-  const recentLogs = state.logs.filter((log) => log.type === 'war' || log.type === 'diplo').slice(-5).reverse();
+  const recentLogs = state.logs.slice(-12).reverse();
+  const latestLog = state.logs[state.logs.length - 1];
+  const capitalTab = state.showCapitalPanel ? state.capitalPanelTab : null;
+  const openCapital = (tab: 'court' | 'policy' | 'army' | 'academy' | 'jifu' | 'bureau' | 'royal') => {
+    setCabinetOpen(false);
+    dispatch({ type: 'OPEN_CAPITAL_PANEL', tab });
+  };
+  const cabinetTabs = [['army', '軍府'], ['academy', '學府'], ['jifu', '稷府'], ['bureau', '計府'], ['royal', '宗府']] as const;
+  const cabinetActive = cabinetTabs.some(([id]) => id === capitalTab);
   const activeProjects = Object.values(state.battles).filter((battle) => battle.attackerFaction === state.playerFactionId && battle.status !== 'retreating').length
     + Object.values(state.activePolicies).filter((policy) => policy.factionId === state.playerFactionId).length;
 
@@ -86,7 +90,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
   return (
     <div className="mobile-strategic-layout" aria-label="行動戰略控制介面">
       <header className="mobile-hud-top">
-        <button className="mobile-faction-chip" onClick={() => dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'court' })} aria-label="開啟都城">
+        <button className="mobile-faction-chip" onClick={() => openCapital('court')} aria-label="開啟都城">
           <span className="mobile-faction-seal" style={{ background: playerFaction?.color || '#6b7280' }}>{playerFaction?.name?.[0] || '國'}</span>
           <span>
             <strong>{playerFaction?.name || '未選政權'}</strong>
@@ -94,9 +98,12 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
           </span>
         </button>
         <div className="mobile-resource-strip" aria-label="核心資源">
-          <span>糧 <b>{formatK(Math.floor(playerFaction?.food || 0))}</b></span>
-          <span>兵 <b>{formatK(Math.floor(playerFaction?.troops || 0))}</b></span>
-          {state.phase === 'paused' && <span className="is-paused">已暫停</span>}
+          <span><i>糧</i><b>{formatK(Math.floor(playerFaction?.food || 0))}</b></span>
+          <span><i>兵</i><b>{formatK(Math.floor(playerFaction?.troops || 0))}</b></span>
+        </div>
+        <div className="mobile-date" aria-label="時間">
+          <b>{state.gameYear}年 {state.gameMonth}月</b>
+          {state.phase === 'paused' && <small>已暫停</small>}
         </div>
         <button
           className="mobile-speed-button"
@@ -105,11 +112,33 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         >
           {state.gameSpeed}×
         </button>
-        <button className="mobile-pause-button" onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}>
-          {state.phase === 'paused' ? '續' : '停'}
+        <button className={`mobile-pause-button${state.phase === 'paused' ? ' is-paused' : ''}`} aria-label={state.phase === 'paused' ? '繼續推演' : '暫停推演'} onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}>
+          {state.phase === 'paused'
+            ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
+            : <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>}
         </button>
-        <button className="mobile-codex-button" onClick={() => setShowCodex(true)} aria-label="開啟風雲史錄">秘</button>
+        <button className="mobile-codex-button" onClick={() => setShowCodex(true)} aria-label="開啟風雲史錄">史錄{state.pendingCodexNotification && <span className="hud-dot" />}</button>
+        <button className="mobile-system-button" onClick={() => setDrawer(drawer === 'menu' ? null : 'menu')} aria-label="系統（更多）">系統</button>
       </header>
+
+      <nav className="mobile-rail" aria-label="都城機構">
+        <button className={capitalTab === 'court' ? 'is-active' : undefined} onClick={() => openCapital('court')}>朝堂</button>
+        <button className={capitalTab === 'policy' ? 'is-active' : undefined} onClick={() => openCapital('policy')}>政策</button>
+        <button className={cabinetActive || cabinetOpen ? 'is-active' : undefined} aria-expanded={cabinetOpen} onClick={() => setCabinetOpen((open) => !open)}>內閣</button>
+        {cabinetOpen && (
+          <div className="mobile-rail-pop" role="menu" aria-label="內閣">
+            {cabinetTabs.map(([id, label]) => (
+              <button key={id} role="menuitem" className={capitalTab === id ? 'is-active' : undefined} onClick={() => openCapital(id)}>{label}</button>
+            ))}
+          </div>
+        )}
+      </nav>
+
+      <button className="mobile-chronicle-line" onClick={() => setDrawer(drawer === 'status' ? null : 'status')} aria-label="天下大事">
+        <span className="mobile-chronicle-tag">天下大事</span>
+        <span className="mobile-chronicle-text">{latestLog ? latestLog.text : '天下太平'}</span>
+        {activeProjects > 0 && <span className="mobile-chronicle-count">{activeProjects} 項進行中</span>}
+      </button>
 
       {isPlayerArmy && selectedArmy && (
         <section className="mobile-army-command-bar" aria-label="戰場指揮列">
@@ -123,7 +152,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
           </div>
           <div className="mobile-command-target">
             {targetCity ? (
-              <span>目的地：<b style={{ color: targetFaction?.color || '#f7e7bd' }}>{targetCity.name}</b> · {friendlyTarget ? '可駐守' : hostileTarget ? '可出征' : '目前不可下令'}</span>
+              <span>目的地：<b style={{ color: targetFaction?.color || '#2b241b' }}>{targetCity.name}</b> · {friendlyTarget ? '可駐守' : hostileTarget ? '可出征' : '目前不可下令'}</span>
             ) : (
               <span>請於地圖點選城池，選擇目的地</span>
             )}
@@ -135,7 +164,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
             <button style={actionButtonStyle} disabled={!friendlyTarget || selectedArmy.isMoving} onClick={() => setPendingCommand('deploy')}>
               駐守
             </button>
-            <button style={{ ...actionButtonStyle, borderColor: selectedArmy.isMoving ? 'rgba(245, 132, 110, .7)' : 'rgba(120, 132, 158, .5)', color: selectedArmy.isMoving ? '#ffc3b5' : '#d5ddea' }} disabled={!selectedArmy.isMoving} onClick={() => selectedArmy.isMoving && dispatch({ type: 'CANCEL_MARCH', armyId: selectedArmy.id })}>
+            <button style={{ ...actionButtonStyle, color: selectedArmy.isMoving ? '#a8362a' : undefined }} disabled={!selectedArmy.isMoving} onClick={() => selectedArmy.isMoving && dispatch({ type: 'CANCEL_MARCH', armyId: selectedArmy.id })}>
               撤退
             </button>
             <button style={actionButtonStyle} disabled={supplyAmount <= 0 || selectedArmy.isMoving} onClick={() => setPendingCommand('supply')}>
@@ -164,45 +193,36 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         </div>
       )}
 
-      <nav className="mobile-hud-bottom" aria-label="行動戰略主選單">
-        <button onClick={() => setDrawer(drawer === 'status' ? null : 'status')}>
-          <span>局勢</span><small>{activeProjects ? `${activeProjects} 項` : '穩定'}</small>
-        </button>
-        <button onClick={() => dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'army' })}>
-          <span>軍政</span><small>軍府</small>
-        </button>
-        <button className="mobile-capital-action" onClick={() => dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'court' })}>
-          <span>都城</span><small>朝堂</small>
-        </button>
-        <button onClick={() => setDrawer(drawer === 'menu' ? null : 'menu')}>
-          <span>更多</span><small>選單</small>
-        </button>
-      </nav>
-
       {drawer && (
         <div className="mobile-drawer-scrim" onClick={() => setDrawer(null)}>
           <section className="mobile-centered-drawer" onClick={(event) => event.stopPropagation()}>
             <header>
               <div>
-                <small>{drawer === 'status' ? '天下大勢' : '行動入口'}</small>
-                <h2>{drawer === 'status' ? '戰報與進度' : '治理與檔案'}</h2>
+                <small>{drawer === 'status' ? '天下大事' : '系統'}</small>
+                <h2>{drawer === 'status' ? '戰報與進度' : '介面與史錄'}</h2>
               </div>
               <button className="mobile-icon-close" onClick={() => setDrawer(null)} aria-label="關閉">×</button>
             </header>
             {drawer === 'status' ? (
               <div className="mobile-log-list">
                 <p className="mobile-project-count">目前有 <b>{activeProjects}</b> 項軍政進度正在推進。</p>
-                {recentLogs.length > 0 ? recentLogs.map((log) => <p key={log.id} className={log.type === 'war' ? 'is-war' : ''}>{log.text}</p>) : <p className="mobile-empty">天下太平，尚無戰報或外交來函。</p>}
+                {recentLogs.length > 0 ? recentLogs.map((log) => <p key={log.id} className={log.type === 'war' ? 'is-war' : log.type === 'diplo' ? 'is-diplo' : ''}>{log.text}</p>) : <p className="mobile-empty">天下太平，尚無戰報或外交來函。</p>}
               </div>
             ) : (
               <>
               <div className="mobile-menu-grid">
-                <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'jifu' }); setDrawer(null); }}>稷府外交</button>
-                <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'policy' }); setDrawer(null); }}>政策律令</button>
-                <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'royal' }); setDrawer(null); }}>宗府</button>
-                <button style={actionButtonStyle} onClick={() => { dispatch({ type: 'OPEN_CAPITAL_PANEL', tab: 'bureau' }); setDrawer(null); }}>計府建設</button>
-                <button style={actionButtonStyle} onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲史錄</button>
+                <button onClick={() => { setShowCodex(true); setDrawer(null); }}>風雲史錄</button>
+                <button onClick={() => setConfirmHome(true)}>返回首頁</button>
               </div>
+              {confirmHome && (
+                <div className="mobile-home-confirm" role="alertdialog" aria-label="確認返回首頁">
+                  <p>確定返回首頁？未保存的進度將遺失。</p>
+                  <div>
+                    <button onClick={() => setConfirmHome(false)}>取消</button>
+                    <button className="is-danger" onClick={() => { setConfirmHome(false); setDrawer(null); dispatch({ type: 'RETURN_TO_MENU' }); }}>返回首頁</button>
+                  </div>
+                </div>
+              )}
               <label className="mobile-ui-scale-control">
                 <span>介面大小 <b>{interfaceScale}%</b></span>
                 <input aria-label="調整行動介面大小" type="range" min="80" max="110" step="5" value={interfaceScale} onChange={(event) => onInterfaceScaleChange(Number(event.target.value))} />
@@ -225,7 +245,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
             <span>{state.pendingCodexNotification.message}</span>
           </div>
           <button onClick={() => setShowCodex(true)}>閱覽</button>
-          <button aria-label="確認圖鑑解鎖" onClick={() => dispatch({ type: 'DISMISS_CODEX_NOTIFICATION' })}>確認</button>
+          <button aria-label="確認圖鑑解鎖" onClick={() => dispatch({ type: "DISMISS_CODEX_NOTIFICATION" })}>知悉</button>
         </div>
       )}
     </div>

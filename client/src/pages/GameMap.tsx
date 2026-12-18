@@ -16,6 +16,7 @@ import { MobileCitySummary } from '../components/game/MobileCitySummary';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { MOBILE_UI_SCALE_STORAGE_KEY, readMobileUiScale, saveNumberPreference } from '../lib/mobilePreferences';
 import { media } from '../lib/media';
+import { routeInformationalNotice } from '../lib/informationalNotices';
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH, displayOf, toDisplay, toGame } from '../lib/mapProjection';
 import { MAP_PALETTE, PoliticalOverlay, mapColorFor, placePlates, sealTextColor } from '../components/game/MapLayers';
 
@@ -469,6 +470,18 @@ function bezierMidpoint(x1: number, y1: number, cpX: number, cpY: number, x2: nu
 export default function GameMap() {
   const { state, dispatch } = useGame();
   const { isStrategicLayout } = useStrategicLayout();
+  const routedNoticeRef = useRef<string>('');
+  const [mobileArmyGroup, setMobileArmyGroup] = useState<string | null>(null);
+  const informationalRoute = routeInformationalNotice(state);
+  const informationalKey = informationalRoute ? `${informationalRoute.dismiss.type}:${informationalRoute.text}` : '';
+  useEffect(() => {
+    if (!informationalRoute || routedNoticeRef.current === informationalKey) return;
+    routedNoticeRef.current = informationalKey;
+    if (!state.logs.slice(-6).some((log) => log.text === informationalRoute.text)) {
+      dispatch({ type: 'ADD_LOG', text: informationalRoute.text, logType: informationalRoute.logType });
+    }
+    dispatch(informationalRoute.dismiss);
+  }, [informationalKey]);
   const eraFactions = getEraConfig(state.era).factions;
   const eraTalents = getEraTalents(state.era);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -714,7 +727,7 @@ export default function GameMap() {
         className="absolute inset-0 overflow-hidden cursor-grab"
         style={{
           cursor: isDragging ? 'grabbing' : 'grab',
-          inset: isStrategicLayout ? '52px 0 72px' : 0,
+          inset: 0,
         }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -1146,47 +1159,63 @@ export default function GameMap() {
           })}
 
           {/* 駐守中的我方部隊：行動戰略佈局讓玩家可直接點選後下令。 */}
-          {isStrategicLayout && Object.values(state.armies)
-            .filter((army) => army.factionId === state.playerFactionId && !army.isMoving && !Object.values(state.battles).some((battle) => battle.armyId === army.id && battle.status !== 'retreating'))
-            .map((army, index) => {
-              const stationedNode = army.stationedAt ? DISPLAY_NODES[army.stationedAt] : undefined;
-              if (!stationedNode) return null;
-              const isSelected = state.selectedArmyId === army.id;
+          {isStrategicLayout && (() => {
+            const groups = new Map<string, typeof state.armies[string][]>();
+            Object.values(state.armies)
+              .filter((army) => army.factionId === state.playerFactionId && !army.isMoving && army.stationedAt && !Object.values(state.battles).some((battle) => battle.armyId === army.id && battle.status !== 'retreating'))
+              .forEach((army) => { const list = groups.get(army.stationedAt!) || []; list.push(army); groups.set(army.stationedAt!, list); });
+            const factionColor = state.playerFactionId ? mapColorFor(state.playerFactionId, state.factions[state.playerFactionId]?.color) : '#2f4a7a';
+            return Array.from(groups.entries()).map(([nodeId, armies]) => {
+              const node = DISPLAY_NODES[nodeId];
+              if (!node) return null;
+              const total = armies.reduce((sum, army) => sum + army.troops, 0);
+              const open = mobileArmyGroup === nodeId;
+              const hasSelected = armies.some((army) => army.id === state.selectedArmyId);
               return (
-                <button
-                  key={`mobile-stationed-${army.id}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setMobileCommandTargetId(null);
-                    dispatch({ type: 'SELECT_ARMY', armyId: army.id });
-                  }}
-                  style={{
-                    position: 'absolute',
-                    left: stationedNode.x * scale - 22 + (index % 2) * 10,
-                    top: stationedNode.y * scale - 54 - (index % 3) * 8,
-                    width: 44,
-                    height: 44,
-                    borderRadius: '50%',
-                    border: isSelected ? '3px solid #ffe17c' : '2px solid #f0d29a',
-                    background: isSelected ? 'rgba(140, 95, 32, 0.95)' : 'rgba(25, 35, 58, 0.92)',
-                    color: '#fff6d9',
-                    zIndex: 35,
-                    cursor: 'pointer',
-                    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
-                    fontWeight: 900,
-                    fontSize: 12,
-                    boxShadow: isSelected ? '0 0 0 4px rgba(255, 217, 113, 0.32), 0 4px 12px rgba(0,0,0,.55)' : '0 4px 10px rgba(0,0,0,.48)',
-                  }}
-                  aria-label={`選取${army.name}`}
-                >
-                  軍
-                  <span style={{ display: 'block', fontSize: 8, lineHeight: 1, marginTop: 1 }}>{formatK(Math.floor(army.troops))}</span>
-                </button>
+                <div key={`mobile-army-group-${nodeId}`} className="mobile-army-group" style={{ left: node.x * scale, top: node.y * scale }}>
+                  <button
+                    className={`mobile-army-flag${hasSelected || open ? ' is-active' : ''}`}
+                    style={{ '--flag-color': factionColor } as CSSProperties}
+                    aria-expanded={open}
+                    aria-label={armies.length === 1 ? `選取${armies[0].name}` : `${state.cities[nodeId]?.name || ''}駐軍 ${armies.length} 支`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (armies.length === 1) {
+                        setMobileArmyGroup(null);
+                        setMobileCommandTargetId(null);
+                        dispatch({ type: 'SELECT_ARMY', armyId: armies[0].id });
+                      } else {
+                        setMobileArmyGroup(open ? null : nodeId);
+                      }
+                    }}
+                  >
+                    <b>軍</b><span>{armies.length > 1 ? `${armies.length}支 · ` : ''}{formatK(Math.floor(total))}</span>
+                  </button>
+                  {open && (
+                    <div className="mobile-army-picker" role="menu">
+                      {armies.map((army) => (
+                        <button
+                          key={army.id}
+                          role="menuitem"
+                          className={state.selectedArmyId === army.id ? 'is-active' : undefined}
+                          aria-label={`選取${army.name}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setMobileArmyGroup(null);
+                            setMobileCommandTargetId(null);
+                            dispatch({ type: 'SELECT_ARMY', armyId: army.id });
+                          }}
+                        >{army.name}<small>{formatK(Math.floor(army.troops))}</small></button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
-            })}
+            });
+          })()}
 
           {/* Army Inspection Panel */}
-          {state.selectedArmyId && (() => {
+          {!isStrategicLayout && state.selectedArmyId && (() => {
             const army = state.armies[state.selectedArmyId];
             if (!army) return null;
             // Find the battle associated with this army
@@ -1873,7 +1902,7 @@ export default function GameMap() {
 
       {!isStrategicLayout && <SidePanels />}
       {!isStrategicLayout && <NationInfoPanel />}
-      {!isStrategicLayout && <BuildToolbar visible={buildOpen} />}
+      <BuildToolbar visible={buildOpen} mobile={isStrategicLayout} />
 
       {/* 野村面板 */}
       {selectedVillageId && state.villages[selectedVillageId] && (
@@ -1998,8 +2027,8 @@ export default function GameMap() {
         </button>
       )}
 
-      {!isStrategicLayout && (
-        <div className="hud-map-tools" aria-label="地圖工具">
+      {(
+        <div className={`hud-map-tools${isStrategicLayout ? ' is-mobile' : ''}`} aria-label="地圖工具">
           <div className="hud-plate hud-segment" role="group" aria-label="地圖模式">
             <button type="button" aria-pressed={mapMode === 'terrain'} onClick={() => setMapMode('terrain')}>地形</button>
             <button type="button" aria-pressed={mapMode === 'political'} onClick={() => setMapMode('political')}>列國</button>

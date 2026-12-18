@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
+import { gameClockMs, migrateLegacyDeadline, migrateLegacyTimestamp } from '../lib/gameClock';
 import { getCodexEntry } from '../lib/characterCodex';
 import { getOfflineProfile, saveOfflineProfile } from '../lib/offlineStorage';
 
@@ -1052,6 +1053,7 @@ export type GameAction =
   | { type: 'START_POLICY'; policyId: string; ministerId: string; factionId?: string }
 
 export function normalizeLoadedGame(savedState: GameState): GameState {
+  const loadedClockMs = gameClockMs(savedState);
   const eraConfig = getEraConfig(savedState.era);
   const eraFactions = eraConfig.factions;
   const cities = { ...savedState.cities };
@@ -1166,7 +1168,8 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     const targetComposition = Object.keys(army.targetComposition || {}).length > 0
       ? { ...army.targetComposition }
       : composition;
-    return [armyId, { ...army, unitComposition: composition, targetTroops, targetComposition }];
+    const cooldownUntil = migrateLegacyDeadline(army.cooldownUntil, loadedClockMs);
+    return [armyId, { ...army, unitComposition: composition, targetTroops, targetComposition, cooldownUntil }];
   }));
   // 舊檔的無職位 minister 保留原角色，朝堂 UI 會將其視為禮賢館人才，避免改寫既有存檔語意。
   const courtTalents = Object.fromEntries(Object.entries(savedState.courtTalents || {}).map(([factionId, assignments]) => [
@@ -1225,7 +1228,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
       relations: faction.relations || {},
       warStats,
       warHistory,
-      peaceCooldownUntil: { ...(faction.peaceCooldownUntil || {}) },
+      peaceCooldownUntil: Object.fromEntries(Object.entries(faction.peaceCooldownUntil || {}).map(([id, until]) => [id, migrateLegacyDeadline(until, loadedClockMs) ?? 0])),
       nationalPower: faction.nationalPower || 0,
       vassalOf: faction.vassalOf && factions[faction.vassalOf] ? faction.vassalOf : undefined,
       vassals: [],
@@ -1278,7 +1281,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     recruitedTalents,
     talentAssignments: savedState.talentAssignments || {},
     passagePermissions: savedState.passagePermissions || {},
-    passageEstablishedAt: savedState.passageEstablishedAt || {},
+    passageEstablishedAt: Object.fromEntries(Object.entries(savedState.passageEstablishedAt || {}).map(([key, at]) => [key, migrateLegacyTimestamp(at, loadedClockMs) ?? 0])),
     pendingMinisterDeathNotification: savedState.pendingMinisterDeathNotification,
     pendingRoyalBirthNotification: savedState.pendingRoyalBirthNotification,
     pendingRestorationRebellionNotification: savedState.pendingRestorationRebellionNotification,
@@ -1627,7 +1630,7 @@ export function recalculateHegemonyState(state: GameState, notifyOnChange = true
     && Math.max(
       state.factions[previousHegemonId]?.peaceCooldownUntil?.[hegemonId] || 0,
       state.factions[hegemonId]?.peaceCooldownUntil?.[previousHegemonId] || 0,
-    ) <= Date.now(),
+    ) <= gameClockMs(state),
   );
   if (hegemonChanged && hegemonId) {
     return withHegemonyTutorialPrompt({
@@ -2713,7 +2716,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       const establishedAt = state.passageEstablishedAt?.[`${playerFaction.id}:${targetFaction.id}`] ?? 0;
       const isAlliance = playerFaction.allies.includes(targetFaction.id);
       const isVassal = Boolean(playerFaction.vassalOf);
-      const isMature = establishedAt > 0 && Date.now() - establishedAt >= 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
+      const isMature = establishedAt > 0 && gameClockMs(state) - establishedAt >= 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
       const hasPendingAction = Object.values(state.diplomacyActions).some((diplomacy) =>
         diplomacy.type === 'withdrawPassage' && diplomacy.fromFaction === playerFaction.id && diplomacy.toFaction === targetFaction.id,
       );
@@ -3518,7 +3521,7 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
             const fromRel = newState.factions[diplomacy.fromFaction]!.relations[diplomacy.toFaction] ?? 20;
             const toRel = newState.factions[diplomacy.toFaction]!.relations[diplomacy.fromFaction] ?? 20;
             // 戰爭結束後，雙方進入12個月休戰期。
-            const cooldownTime = Date.now() + PEACE_TRUCE_DURATION_MS;
+            const cooldownTime = gameClockMs(newState) + PEACE_TRUCE_DURATION_MS;
             // 清除戰爭評分追蹤
             const fromWS = { ...(newState.factions[diplomacy.fromFaction]!.warStats || {}) };
             delete fromWS[diplomacy.toFaction];
@@ -3702,7 +3705,7 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
           }
           newState.passageEstablishedAt = {
             ...(newState.passageEstablishedAt || {}),
-            [`${from.id}:${to.id}`]: Date.now(),
+            [`${from.id}:${to.id}`]: Math.max(1, gameClockMs(newState)),
           };
         }
         const message = success
@@ -4039,7 +4042,7 @@ export function settleDefeatedAIWars(state: GameState): void {
     const lostMoreThanHalf = originalTroops > 0 && coalitionTroopsLost > originalTroops * 0.5;
     if (!conqueredRequiredCities && !failedFourAttacks && !lostMoreThanHalf) continue;
 
-    const cooldownTime = Date.now() + PEACE_TRUCE_DURATION_MS;
+    const cooldownTime = gameClockMs(state) + PEACE_TRUCE_DURATION_MS;
     const aiWarStats = { ...(aiFaction.warStats || {}) };
     const aiRelations = { ...aiFaction.relations };
     const aiCooldowns = { ...(aiFaction.peaceCooldownUntil || {}) };
@@ -4459,7 +4462,7 @@ function processBattleTick(
                       ...sbArmy,
                       troops: Math.min(eMax, sbSurviving),
                       isMoving: true,
-                      cooldownUntil: eIsAI ? Date.now() + 30000 : undefined,
+                      cooldownUntil: eIsAI ? gameClockMs(newState) + 30000 : undefined,
                     };
                   }
                 }
@@ -4492,7 +4495,7 @@ function processBattleTick(
                     troops: Math.min(aMax, survivingTroops),
                     isMoving: false,
                     marchPath: [],
-                    cooldownUntil: aIsAI ? Date.now() + 30000 : undefined,
+                    cooldownUntil: aIsAI ? gameClockMs(newState) + 30000 : undefined,
                   };
                 }
                 // 所有攻城軍按比例分配剩餘兵力，繼續攻城
@@ -4711,7 +4714,7 @@ function processBattleTick(
             isMoving: false,
             marchPath: [],
             stationedAt: retreatCityId,
-            cooldownUntil: isAI ? Date.now() + 30000 : undefined,
+            cooldownUntil: isAI ? gameClockMs(newState) + 30000 : undefined,
           };
         }
         battlesToRemove.push(battleId);
@@ -5527,7 +5530,7 @@ function declareWar(state: GameState, fromFaction: string, toFaction: string, mi
   if (!options.bypassAllianceRequirement && from.allies.includes(toFaction)) return state; // 同盟中不能宣戰，必須先斷交
   if (from.atWarWith.includes(toFaction)) return state; // 已在交戰中
   // 戰後6個月冷卻檢查
-  const now = Date.now();
+  const now = gameClockMs(state);
   const fromCooldown = from.peaceCooldownUntil?.[toFaction];
   const toCooldown = to.peaceCooldownUntil?.[fromFaction];
   if (!options.bypassPeaceCooldown && fromCooldown && fromCooldown > now) return state; // 冷卻中不可宣戰
@@ -5623,7 +5626,7 @@ function startTimedWarDiplomacy(state: GameState, fromFactionId: string, toFacti
   const from = state.factions[fromFactionId];
   const to = state.factions[toFactionId];
   if (!from || !to || from.id === to.id || from.allies.includes(to.id) || from.atWarWith.includes(to.id)) return state;
-  const now = Date.now();
+  const now = gameClockMs(state);
   if ((from.peaceCooldownUntil?.[to.id] || 0) > now || (to.peaceCooldownUntil?.[from.id] || 0) > now) return state;
   if (ministerId && state.talentAssignments[ministerId]) return state;
   if (Object.values(state.diplomacyActions).some((diplomacy) => diplomacy.type === 'war' && diplomacy.fromFaction === from.id && diplomacy.toFaction === to.id)) return state;
@@ -5726,7 +5729,7 @@ function makeImmediatePeace(state: GameState, factionAId: string, factionBId: st
   const factionA = state.factions[factionAId];
   const factionB = state.factions[factionBId];
   if (!factionA || !factionB) return state;
-  const cooldownTime = Date.now() + PEACE_TRUCE_DURATION_MS;
+  const cooldownTime = gameClockMs(state) + PEACE_TRUCE_DURATION_MS;
   return {
     ...state,
     factions: {
@@ -7037,7 +7040,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
         troops: Math.min(lMax, loserTroops),
         isMoving: false,
         stationedAt: fallbackCity?.id,
-        cooldownUntil: loserFactionId !== newState.playerFactionId ? Date.now() + 30000 : undefined,
+        cooldownUntil: loserFactionId !== newState.playerFactionId ? gameClockMs(state) + 30000 : undefined,
       };
     }
   } else if (loserBattle) {
@@ -7053,7 +7056,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
         isMoving: false,
         marchPath: [],
         stationedAt: retreatTarget.cityId,
-        cooldownUntil: loserFactionId !== newState.playerFactionId ? Date.now() + 30000 : undefined,
+        cooldownUntil: loserFactionId !== newState.playerFactionId ? gameClockMs(state) + 30000 : undefined,
       };
     } else if (retreatTarget) {
       newState.battles[loserBattleId] = {
@@ -7074,7 +7077,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
     const isAILoser = loserFactionId !== newState.playerFactionId;
     // 直接用戰後剩餘兵力覆蓋，避免重複累加
     const alreadySafeAtCity = Boolean(retreatCityId && !newState.battles[loserBattleId]);
-    newState.armies[loserArmyId] = { ...newState.armies[loserArmyId] || loserArmy, troops: Math.min(lMax, loserTroops), isMoving: !alreadySafeAtCity, cooldownUntil: isAILoser ? Date.now() + 30000 : undefined };
+    newState.armies[loserArmyId] = { ...newState.armies[loserArmyId] || loserArmy, troops: Math.min(lMax, loserTroops), isMoving: !alreadySafeAtCity, cooldownUntil: isAILoser ? gameClockMs(state) + 30000 : undefined };
   }
 
   // Log
@@ -7424,9 +7427,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       for (const action of aiActions) {
         dispatch(action);
       }
-    }, 3000);
+    }, 3000 / Math.max(1, state.gameSpeed));
     return () => clearInterval(interval);
-  }, [state.phase]);
+  }, [state.phase, state.gameSpeed]);
 
   return React.createElement(GameContext.Provider, { value: { state, dispatch } }, children);
 }

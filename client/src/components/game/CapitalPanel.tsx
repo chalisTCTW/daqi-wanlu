@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useGame, getFactionTalentCount, GUEST_OFFICER_ID, MAX_GUEST_OFFICER_SLOTS, type ArmyState, type AcademyVisitor } from '../../contexts/GameContext';
 import { ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, GAME_CONSTANTS, getEraConfig, getEraTalents, getTalentDisplayAge, generateTalentAbilities, POLICY_TREES, TALENT_CAPACITY, type OfficeDef, type PolicyDef } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
+import { gameClockMs } from '../../lib/gameClock';
 
 export const CAPITAL_PANEL_GROUP_LABELS = ['朝堂', '政策律令', '內閣'] as const;
 
@@ -206,7 +207,7 @@ function JifuTab({ factionId, mobile = false }: { factionId: string; mobile?: bo
     if (playerFaction.atWarWith.includes(nationId)) return { label: '交戰', color: '#ff8b72' };
     if (playerFaction.allies.includes(nationId)) return { label: '同盟', color: '#75d6a1' };
     const truceUntil = Math.max(playerFaction.peaceCooldownUntil?.[nationId] || 0, state.factions[nationId]?.peaceCooldownUntil?.[factionId] || 0);
-    return truceUntil > Date.now() ? { label: '休戰', color: '#91bde8' } : { label: '和平', color: '#b9b0a2' };
+    return truceUntil > gameClockMs(state) ? { label: '休戰', color: '#91bde8' } : { label: '和平', color: '#b9b0a2' };
   };
 
   return (

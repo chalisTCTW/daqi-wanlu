@@ -129,4 +129,22 @@ describe('MobileStrategicHud 高風險命令確認', () => {
     expect(onInterfaceScaleChange).toHaveBeenCalledWith(85);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it('頂列倍速鍵可在 1 倍與 3 倍間切換並恢復時間', () => {
+    const dispatch = vi.fn();
+    mockUseGame.mockReturnValue({
+      dispatch,
+      state: {
+        playerFactionId: 'qi', selectedArmyId: null, phase: 'paused', gameSpeed: 1, logs: [], battles: {}, activePolicies: {},
+        factions: { qi: { id: 'qi', name: '大祁', color: '#315888', food: 12000, troops: 5000, cities: ['qi-city'], allies: [], atWarWith: [], capital: 'qi-city' } },
+        cities: { 'qi-city': { id: 'qi-city', name: '倉見府', factionId: 'qi' } }, armies: {},
+      },
+    });
+
+    const view = render(<MobileStrategicHud commandTargetId={null} onClearCommandTarget={vi.fn()} />);
+    fireEvent.click(within(view.container).getByRole('button', { name: '切換倍速，目前 1 倍' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_GAME_SPEED', speed: 3 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'RESUME' });
+    view.unmount();
+  });
 });

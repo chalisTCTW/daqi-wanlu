@@ -184,7 +184,7 @@ export default function HomePage() {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     boxSizing: 'border-box',
     padding: 24,
     overflowY: 'auto',
@@ -230,7 +230,7 @@ export default function HomePage() {
         <MenuBackground />
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: cloudVisible && pendingView === null ? 'cloudOpen 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards' : 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in">
+        <div style={overlayStyle} className="panel-fade-in home-overlay">
           <div className="home-title-block" style={{ textAlign: 'center', marginBottom: 60, padding: '18px 36px 14px', borderTop: '1px solid rgba(240,208,96,0.45)', borderBottom: '1px solid rgba(240,208,96,0.35)', boxShadow: '0 0 28px rgba(15,25,50,0.36)' }}>
             <div style={{ fontSize: 11, color: '#d5bb72', letterSpacing: '0.5em', marginBottom: 8, paddingLeft: '0.5em' }}>卷 一 · 天 命 青 龍</div>
             <h1 style={{ ...titleStyle, fontSize: 'clamp(37px, 5vw, 64px)', lineHeight: 1.12, letterSpacing: '0.2em', paddingLeft: '0.2em', margin: 0, background: 'linear-gradient(180deg, #fffde2 0%, #fff08c 48%, #d6a845 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'brightness(1.2)', textShadow: 'none' }}>大祁萬年錄 風起倉見</h1>
@@ -342,7 +342,7 @@ export default function HomePage() {
         <MenuBackground />
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in">
+        <div style={overlayStyle} className="panel-fade-in home-overlay">
           <div style={{ textAlign: 'center', marginBottom: 40 }}>
             <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
               設定本機玩家
@@ -406,7 +406,7 @@ export default function HomePage() {
         <MenuBackground />
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in">
+        <div style={overlayStyle} className="panel-fade-in home-overlay">
           <div style={{ textAlign: 'center', marginBottom: 40 }}>
             <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>選擇時代</h1>
             <p style={{ color: '#8a8070', fontSize: 14, marginTop: 8, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>當前可用時代：天命青龍、決戰丹江</p>
@@ -486,7 +486,7 @@ export default function HomePage() {
         <MenuBackground />
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in">
+        <div style={overlayStyle} className="panel-fade-in home-overlay">
           <div style={{ display: 'flex', gap: 40, alignItems: 'center', maxWidth: 800 }}>
             {/* 教學引導者立繪 */}
             <div style={{ flexShrink: 0 }}>
@@ -577,7 +577,7 @@ export default function HomePage() {
         <MenuBackground />
         <div style={borderStyle} />
         {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in">
+        <div style={overlayStyle} className="panel-fade-in home-overlay">
           <div style={{ textAlign: 'center', marginBottom: 40 }}>
             <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>讀取存檔</h1>
           </div>

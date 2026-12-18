@@ -4,6 +4,7 @@ import { formatPassBreachLog, findShortestPath, getMarchTimePerStep, normalizeLo
 import { getWarLogColor } from '../components/game/SidePanels';
 import { getStationedArmies } from '../components/game/CityPanel';
 import { getAIActions } from '../game/aiLogic';
+import { gameClockMs } from '../lib/gameClock';
 
 describe('Phase 42 霸主、國力與邦屬機制', () => {
   const warStats = { consecutiveAttackFailures: 0, citiesLostInWar: 0, totalTroopsLost: 0, initialTroops: 0 };
@@ -79,7 +80,7 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
 
     expect(mediated.factions.attacker.atWarWith).toEqual([]);
     expect(mediated.factions.defender.atWarWith).toEqual([]);
-    expect(mediated.factions.attacker.peaceCooldownUntil.defender).toBeGreaterThan(Date.now());
+    expect(mediated.factions.attacker.peaceCooldownUntil.defender).toBeGreaterThan(gameClockMs(mediated));
   });
 
   it('玩家霸主遭宣戰時，應可決定是否徵召附庸參戰', () => {
@@ -152,7 +153,7 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
   });
 
   it('玩家僭越時，舊霸主與其交接前附庸應忽略休戰期立即向玩家宣戰', () => {
-    const futureTruce = Date.now() + 60_000;
+    const futureTruce = 60_000;
     const state = {
       playerFactionId: 'player', phase: 'playing', logs: [], hegemonyState: { hegemonId: 'old' },
       factions: {
@@ -200,7 +201,7 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
   });
 
   it('AI 取代玩家霸主但雙方仍在休戰期時，不應詢問玩家是否立即宣戰', () => {
-    const futureTruce = Date.now() + 60_000;
+    const futureTruce = 60_000;
     const state = {
       playerFactionId: 'player', phase: 'playing', logs: [], hegemonyState: { hegemonId: 'player' },
       factions: {

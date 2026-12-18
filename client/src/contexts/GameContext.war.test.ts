@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFENSE_TACTICS, findShortestPath, normalizeLoadedGame, PEACE_TRUCE_DURATION_MS, PEACE_TRUCE_MONTHS, reducer, settleDefeatedAIWars, SIEGE_TACTICS, type GameState } from './GameContext';
+import { gameClockMs } from '../lib/gameClock';
 
 function makeCapitalSiegeState(previousWarCount: number): GameState {
   return {
@@ -101,12 +102,12 @@ describe('Phase 37 戰爭與舊存檔相容規則', () => {
     expect(state.factions.player.atWarWith).toEqual([]);
     expect(state.phase).toBe('paused');
     expect(state.pendingDiplomacyNotification?.diploType).toBe('peace');
-    expect(state.factions.ai.peaceCooldownUntil.player).toBeGreaterThanOrEqual(Date.now() + PEACE_TRUCE_DURATION_MS - 1000);
-    expect(state.factions.player.peaceCooldownUntil.ai).toBeGreaterThanOrEqual(Date.now() + PEACE_TRUCE_DURATION_MS - 1000);
+    expect(state.factions.ai.peaceCooldownUntil.player).toBeGreaterThanOrEqual(gameClockMs(state) + PEACE_TRUCE_DURATION_MS - 1000);
+    expect(state.factions.player.peaceCooldownUntil.ai).toBeGreaterThanOrEqual(gameClockMs(state) + PEACE_TRUCE_DURATION_MS - 1000);
   });
 
   it('雙方在12個月休戰期內都不可再次宣戰', () => {
-    const truceUntil = Date.now() + PEACE_TRUCE_DURATION_MS;
+    const truceUntil = PEACE_TRUCE_DURATION_MS;
     const state = {
       factions: {
         an: { id: 'an', name: '安氏', allies: [], atWarWith: [], relations: { han: 20 }, peaceCooldownUntil: { han: truceUntil } },
@@ -170,8 +171,8 @@ describe('Phase 37 戰爭與舊存檔相容規則', () => {
     expect(resolved.cities.defenderCapital.isCapital).toBe(false);
     expect(resolved.factions.defender.capital).toBe('defenderHighCity');
     expect(resolved.cities.defenderHighCity.isCapital).toBe(true);
-    expect(resolved.factions.attacker.peaceCooldownUntil?.defender).toBeGreaterThan(Date.now());
-    expect(resolved.factions.defender.peaceCooldownUntil?.attacker).toBeGreaterThan(Date.now());
+    expect(resolved.factions.attacker.peaceCooldownUntil?.defender).toBeGreaterThan(gameClockMs(resolved));
+    expect(resolved.factions.defender.peaceCooldownUntil?.attacker).toBeGreaterThan(gameClockMs(resolved));
   });
 
   it('攻城計謀應限制每種一次、一般將領按智謀上限、神級將領可使用六項', () => {

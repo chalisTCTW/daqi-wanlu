@@ -1,4 +1,5 @@
 import type { GameState, GameAction } from '../contexts/GameContext';
+import { gameClockMs } from '../lib/gameClock';
 import { MAP_NODES, GAME_CONSTANTS, ROADS, ARMY_TIERS, POLICY_TREES, TALENTS, FACTION_OFFICES, getEraConfig } from '../../../shared/gameData';
 
 function elapsedGameMonths(state: GameState): number {
@@ -174,14 +175,15 @@ const aiCooldowns: Record<string, { lastAction: number; lastDiplo: number; lastA
 
 export function getAIActions(state: GameState): GameAction[] {
   const actions: GameAction[] = [];
-  const now = Date.now();
+  const now = gameClockMs(state);
 
   for (const [factionId, faction] of Object.entries(state.factions)) {
     if (!faction.isAI) continue;
 
-    // Initialize cooldown
-    if (!aiCooldowns[factionId]) {
-      aiCooldowns[factionId] = { lastAction: 0, lastDiplo: 0, lastAttack: 0, lastEcon: 0, lastBuild: 0, lastDeploy: 0, lastTrain: 0 };
+    // Initialize cooldown; a rewound clock (new game or older save) resets it
+    if (!aiCooldowns[factionId] || Object.values(aiCooldowns[factionId]).some((t) => t > now)) {
+      const never = -Number.MAX_SAFE_INTEGER;
+      aiCooldowns[factionId] = { lastAction: never, lastDiplo: never, lastAttack: never, lastEcon: never, lastBuild: never, lastDeploy: never, lastTrain: never };
     }
     const cooldown = aiCooldowns[factionId];
 
@@ -409,7 +411,7 @@ export function getAIActions(state: GameState): GameAction[] {
           faction.peaceCooldownUntil?.[target.id] || 0,
           target.peaceCooldownUntil?.[faction.id] || 0,
         );
-        if (!faction.atWarWith.includes(target.id) && !faction.allies.includes(target.id) && truceUntil <= Date.now()) {
+        if (!faction.atWarWith.includes(target.id) && !faction.allies.includes(target.id) && truceUntil <= now) {
           const powerRatio = (faction.troops + faction.food) / (target.troops + target.food + 1);
           if (powerRatio > 1.2 && Math.random() < aggression * 0.25) {
             actions.push({

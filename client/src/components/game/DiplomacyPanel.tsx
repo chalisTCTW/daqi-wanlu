@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useGame } from '../../contexts/GameContext';
 import { GAME_CONSTANTS, getEraTalents, MAP_NODES } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
+import { gameClockMs } from '../../lib/gameClock';
 
 type ConfirmAction = 'befriend' | 'alliance' | 'peace' | 'passage' | 'withdrawPassage' | 'break' | 'war' | 'vassalRequest' | 'dominate' | 'borrowFood' | 'borrowTroops';
 
@@ -48,8 +49,8 @@ export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeI
   const isAlly = playerFaction.allies.includes(targetFaction.id);
   const isAtWar = playerFaction.atWarWith.includes(targetFaction.id);
   const truceUntil = Math.max(playerFaction.peaceCooldownUntil?.[targetFaction.id] || 0, targetFaction.peaceCooldownUntil?.[playerFaction.id] || 0);
-  const isInTruce = truceUntil > Date.now();
-  const truceMonthsRemaining = isInTruce ? Math.ceil((truceUntil - Date.now()) / (GAME_CONSTANTS.TIME_PER_MONTH * 1000)) : 0;
+  const isInTruce = truceUntil > gameClockMs(state);
+  const truceMonthsRemaining = isInTruce ? Math.ceil((truceUntil - gameClockMs(state)) / (GAME_CONSTANTS.TIME_PER_MONTH * 1000)) : 0;
   const relation = playerFaction.relations[targetFaction.id] ?? 20;
   const relationLevel = relation >= 60 ? '友好' : relation >= 40 ? '友善' : relation >= 20 ? '中立' : relation > 0 ? '冷淡' : '敵對';
   const relationColor = relation >= 60 ? '#4a9' : relation >= 40 ? '#8a9' : relation >= 20 ? '#8a8070' : relation > 0 ? '#c44' : '#e44';
@@ -66,7 +67,7 @@ export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeI
     && !isAlly
     && !playerFaction.vassalOf
     && passageEstablishedAt > 0
-    && Date.now() - passageEstablishedAt >= 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
+    && gameClockMs(state) - passageEstablishedAt >= 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
   const diploInProgress = Object.values(state.diplomacyActions).filter((action) =>
     (action.fromFaction === playerFaction.id && action.toFaction === targetFaction.id) || (action.fromFaction === targetFaction.id && action.toFaction === playerFaction.id));
 

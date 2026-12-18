@@ -14,6 +14,8 @@ function targetIdFor(state: GameState, factionId = state.playerFactionId!): stri
   return Object.keys(state.factions).find((id) => id !== factionId)!;
 }
 
+const PASSAGE_TEST_CLOCK_MS = 12 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
+
 function withPassage(
   state: GameState,
   options: { factionId?: string; targetFactionId?: string; relation?: number; establishedAt?: number; allied?: boolean; vassalOf?: string } = {},
@@ -21,9 +23,10 @@ function withPassage(
   const factionId = options.factionId || state.playerFactionId!;
   const targetFactionId = options.targetFactionId || targetIdFor(state, factionId);
   const faction = state.factions[factionId];
-  const establishedAt = options.establishedAt ?? Date.now() - 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
+  const establishedAt = options.establishedAt ?? PASSAGE_TEST_CLOCK_MS - 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000;
   return {
     ...state,
+    elapsedSeconds: PASSAGE_TEST_CLOCK_MS / 1000,
     factions: {
       ...state.factions,
       [factionId]: {
@@ -74,7 +77,7 @@ describe('Phase 55：Beta.0.15 人口平衡與撤回借道', () => {
       withPassage(state, { targetFactionId, allied: true }),
       withPassage(state, { targetFactionId, vassalOf: targetFactionId }),
       withPassage(state, { targetFactionId, relation: 30 }),
-      withPassage(state, { targetFactionId, establishedAt: Date.now() - 5 * GAME_CONSTANTS.TIME_PER_MONTH * 1000 }),
+      withPassage(state, { targetFactionId, establishedAt: PASSAGE_TEST_CLOCK_MS - 5 * GAME_CONSTANTS.TIME_PER_MONTH * 1000 }),
     ];
     for (const blocked of blockedStates) {
       expect(reducer(blocked, { type: 'WITHDRAW_PASSAGE', targetFactionId })).toBe(blocked);
@@ -97,13 +100,11 @@ describe('Phase 55：Beta.0.15 人口平衡與撤回借道', () => {
     const state = startPlayerGame();
     const aiFactionId = targetIdFor(state);
     const targetFactionId = state.playerFactionId!;
-    const currentTime = 1_900_000_000_000;
-    vi.spyOn(Date, 'now').mockReturnValue(currentTime);
     const eligible = withPassage(state, {
       factionId: aiFactionId,
       targetFactionId,
       relation: 20,
-      establishedAt: currentTime - 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000,
+      establishedAt: PASSAGE_TEST_CLOCK_MS - 6 * GAME_CONSTANTS.TIME_PER_MONTH * 1000,
     });
     const actions = getAIActions(eligible);
     expect(actions).toContainEqual({ type: 'WITHDRAW_PASSAGE', factionId: aiFactionId, targetFactionId });

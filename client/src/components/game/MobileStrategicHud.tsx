@@ -96,8 +96,15 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         <div className="mobile-resource-strip" aria-label="核心資源">
           <span>糧 <b>{formatK(Math.floor(playerFaction?.food || 0))}</b></span>
           <span>兵 <b>{formatK(Math.floor(playerFaction?.troops || 0))}</b></span>
-          <span className={state.phase === 'paused' ? 'is-paused' : ''}>{state.phase === 'paused' ? '已暫停' : `${state.gameSpeed}×`}</span>
+          {state.phase === 'paused' && <span className="is-paused">已暫停</span>}
         </div>
+        <button
+          className="mobile-speed-button"
+          onClick={() => { dispatch({ type: 'SET_GAME_SPEED', speed: state.gameSpeed === 3 ? 1 : 3 }); dispatch({ type: 'RESUME' }); }}
+          aria-label={`切換倍速，目前 ${state.gameSpeed} 倍`}
+        >
+          {state.gameSpeed}×
+        </button>
         <button className="mobile-pause-button" onClick={() => dispatch({ type: state.phase === 'paused' ? 'RESUME' : 'PAUSE' })}>
           {state.phase === 'paused' ? '續' : '停'}
         </button>

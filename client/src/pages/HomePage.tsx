@@ -5,35 +5,29 @@ import FactionSelect from './FactionSelect';
 import PrologueSequence from '../components/PrologueSequence';
 import { clearPendingSaveLoad, consumeInterruptedSaveLoad, LOAD_FAILURE_MESSAGE, markPendingSaveLoad, parseLoadableGameSnapshot } from '../lib/saveLoadGuard';
 import { FONT_SCALE_STORAGE_KEY, MOBILE_UI_SCALE_STORAGE_KEY, MUSIC_VOLUME_CHANGE_EVENT, MUSIC_VOLUME_STORAGE_KEY, readFontScale, readMobileUiScale, readMusicVolume, saveNumberPreference } from '../lib/mobilePreferences';
-import { listOfflineSaves, loadOfflineGame, saveOfflineProfile, type OfflineSaveRecord } from '../lib/offlineStorage';
+import { getOfflineProfile, listOfflineSaves, loadOfflineGame, saveOfflineProfile, type OfflineSaveRecord } from '../lib/offlineStorage';
 import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { media } from '../lib/media';
 
-const BG_IMAGE = media('ukiyoe-bg_0e0476b1.webp');
+const DEFAULT_NICKNAME = '本機玩家';
 const MENU_BACKGROUND_VIDEO = media('daqigame-menu-background_6f690d21.mp4');
 
-function MenuBackground() {
+function Seal({ text = '風起倉見' }: { text?: string }) {
+  return <span className="paper-seal" aria-hidden="true">{text.split('').map((char, index) => <span key={index}>{char}</span>)}</span>;
+}
+
+function PaperShell({ children, cloud, footer, wide = false }: { children: React.ReactNode; cloud?: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   return (
-    <>
-      <video
-        src={MENU_BACKGROUND_VIDEO}
-        autoPlay
-        loop
-        muted
-        playsInline
-        aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', zIndex: 0, filter: 'brightness(1.15) contrast(0.85) saturate(0.85) blur(7px)', transform: 'scale(1.018)' }}
-      />
-      <video
-        src={MENU_BACKGROUND_VIDEO}
-        autoPlay
-        loop
-        muted
-        playsInline
-        aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', zIndex: 0, filter: 'brightness(1.15) contrast(0.85) saturate(0.85)', WebkitMaskImage: 'radial-gradient(ellipse 72% 82% at 96% 96%, #000 25%, rgba(0,0,0,0.8) 47%, transparent 78%)', maskImage: 'radial-gradient(ellipse 72% 82% at 96% 96%, #000 25%, rgba(0,0,0,0.8) 47%, transparent 78%)' }}
-      />
-    </>
+    <div className={`paper-home${wide ? ' is-wide' : ''}`}>
+      <figure className="paper-scroll" aria-hidden="true">
+        <div className="paper-scroll-inner">
+          <video src={MENU_BACKGROUND_VIDEO} autoPlay loop muted playsInline />
+        </div>
+      </figure>
+      {cloud}
+      <div className="paper-side"><div className="paper-side-inner panel-fade-in">{children}</div></div>
+      {footer}
+    </div>
   );
 }
 
@@ -44,7 +38,7 @@ const TIANMING_NARRATIVE = [
   '轉眼間，安氏霸權亦開始險象環生……',
 ];
 
-type View = 'home' | 'login' | 'register' | 'login-for-load' | 'prologue' | 'era-select' | 'faction-select' | 'load-save' | 'tutorial-prompt';
+type View = 'home' | 'prologue' | 'era-select' | 'faction-select' | 'load-save' | 'tutorial-prompt';
 
 export default function HomePage() {
   const { state, dispatch } = useGame();
@@ -70,10 +64,12 @@ export default function HomePage() {
     const timer = setTimeout(() => setCloudVisible(false), 800);
     return () => clearTimeout(timer);
   }, []);
-  const [nickname, setNickname] = useState('');
+  const storedNickname = getOfflineProfile().nickname;
+  const initialNickname = storedNickname && storedNickname !== DEFAULT_NICKNAME ? storedNickname : '';
+  const [nickname, setNickname] = useState(initialNickname);
+  const [savedNickname, setSavedNickname] = useState(initialNickname);
   const [error, setError] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  const [showNews, setShowNews] = useState(false);
   const [fontScale, setFontScale] = useState(readFontScale);
   const [mobileUiScale, setMobileUiScale] = useState(readMobileUiScale);
   const [musicVolume, setMusicVolume] = useState(readMusicVolume);
@@ -106,35 +102,26 @@ export default function HomePage() {
     }
   }, []);
 
-  const handleRegister = async () => {
+  const handleSaveNickname = () => {
     setError('');
-    if (!nickname.trim()) {
+    const trimmed = nickname.trim();
+    if (!trimmed) {
       setError('請輸入本機玩家名稱');
       return;
     }
-    try {
-      if (!saveOfflineProfile({ nickname: nickname.trim() })) throw new Error('無法寫入本機玩家資料。');
-      dispatch({ type: 'SET_PLAYER', nickname: nickname.trim() });
-      transitionTo('prologue');
-    } catch (e: any) {
-      setError(e.message || '無法寫入本機玩家資料。');
+    if (!saveOfflineProfile({ nickname: trimmed })) {
+      setError('無法寫入本機玩家資料。');
+      return;
     }
+    dispatch({ type: 'SET_PLAYER', nickname: trimmed });
+    setSavedNickname(trimmed);
+    setShowSettings(false);
   };
 
-  const handleLogin = async (destination: 'prologue' | 'load-save' = 'prologue') => {
-    setError('');
-    if (!nickname.trim()) {
-      setError('請輸入本機玩家名稱');
-      return;
-    }
-    try {
-      if (!saveOfflineProfile({ nickname: nickname.trim() })) throw new Error('無法寫入本機玩家資料。');
-      dispatch({ type: 'SET_PLAYER', nickname: nickname.trim() });
-      if (destination === 'load-save') setOfflineSaves(listOfflineSaves());
-      transitionTo(destination);
-    } catch (e: any) {
-      setError(e.message || '無法寫入本機玩家資料。');
-    }
+  const [lastVolume, setLastVolume] = useState(() => readMusicVolume() || 0.6);
+  const toggleMusic = () => {
+    if (musicVolume > 0) { setLastVolume(musicVolume); setMusicVolume(0); }
+    else setMusicVolume(lastVolume || 0.6);
   };
 
   const handleLoadSave = async (saveId: string | number) => {
@@ -152,245 +139,67 @@ export default function HomePage() {
     }
   };
 
-  // Background style
-  const bgStyle: React.CSSProperties = {
-    backgroundImage: BG_IMAGE ? `url(${BG_IMAGE})` : 'radial-gradient(circle at 58% 34%, #5f7186 0%, #273549 44%, #111a2a 100%)',
-    backgroundSize: '100% 100%',
-    backgroundPosition: 'center',
-    backgroundRepeat: 'no-repeat',
-    height: '100dvh',
-    minHeight: '100dvh',
-    width: '100vw',
-    overflow: 'hidden',
-    position: 'relative',
-    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
-  };
-
-  // 古風邊框
-  const borderStyle: React.CSSProperties = {
-    position: 'fixed',
-    inset: 0,
-    pointerEvents: 'none',
-    border: '3px solid #c4a35a',
-    boxShadow: 'inset 0 0 0 1px rgba(196,163,90,0.3), inset 0 0 30px rgba(196,163,90,0.1)',
-    zIndex: 9998,
-  };
-
-  const overlayStyle: React.CSSProperties = {
-    background: 'rgba(15, 25, 50, 0.28)',
-    height: '100%',
-    minHeight: '100%',
-    width: '100%',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    boxSizing: 'border-box',
-    padding: 24,
-    overflowY: 'auto',
-  };
-
-  const titleStyle: React.CSSProperties = {
-    color: '#f0d060',
-    textShadow: '0 0 30px rgba(240, 208, 96, 0.5), 2px 2px 8px rgba(0,0,0,0.8)',
-    letterSpacing: '0.5em',
-    fontWeight: 700,
-  };
-
-  const buttonStyle: React.CSSProperties = {
-    background: 'rgba(20, 35, 70, 0.75)',
-    border: '1px solid rgba(240, 208, 96, 0.6)',
-    color: '#f0d060',
-    padding: '14px 48px',
-    fontSize: 18,
-    letterSpacing: '0.3em',
-    cursor: 'pointer',
-    transition: 'all 0.3s cubic-bezier(0.23, 1, 0.32, 1)',
-    borderRadius: 4,
-    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
-    backdropFilter: 'blur(4px)',
-  };
-
-  const inputStyle: React.CSSProperties = {
-    background: 'rgba(20, 35, 70, 0.8)',
-    border: '1px solid rgba(240, 208, 96, 0.5)',
-    color: '#f0d060',
-    padding: '12px 16px',
-    fontSize: 16,
-    borderRadius: 4,
-    width: '100%',
-    fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
-    outline: 'none',
-  };
+  const back = (label: string, to: View) => (
+    <button className="paper-back" onClick={() => { setError(''); transitionTo(to); }}>← {label}</button>
+  );
 
   // ===== HOME VIEW =====
   if (view === 'home') {
     return (
-      <div style={bgStyle}>
-        <MenuBackground />
-        <div style={borderStyle} />
-        {cloudVisible && <div className="cloud-overlay" style={{ animation: cloudVisible && pendingView === null ? 'cloudOpen 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards' : 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in home-overlay">
-          <div className="home-title-block" style={{ textAlign: 'center', marginBottom: 60, padding: '18px 36px 14px', borderTop: '1px solid rgba(240,208,96,0.45)', borderBottom: '1px solid rgba(240,208,96,0.35)', boxShadow: '0 0 28px rgba(15,25,50,0.36)' }}>
-            <div style={{ fontSize: 11, color: '#d5bb72', letterSpacing: '0.5em', marginBottom: 8, paddingLeft: '0.5em' }}>卷 一 · 天 命 青 龍</div>
-            <h1 style={{ ...titleStyle, fontSize: 'clamp(37px, 5vw, 64px)', lineHeight: 1.12, letterSpacing: '0.2em', paddingLeft: '0.2em', margin: 0, background: 'linear-gradient(180deg, #fffde2 0%, #fff08c 48%, #d6a845 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'brightness(1.2)', textShadow: 'none' }}>大祁萬年錄 風起倉見</h1>
-            <div style={{ marginTop: 12, fontSize: 13, color: '#d7c18a', letterSpacing: '0.34em', paddingLeft: '0.34em', fontFamily: "'EduLishu', 'DaqiNotoSerif', 'Noto Serif TC', 'STKaiti', 'KaiTi', serif" }}>
-              天 下 紛 爭　·　六 雄 並 起
-            </div>
-          </div>
-          <div className="home-primary-actions" style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
-            <button
-              style={buttonStyle}
-              className="ancient-button"
-              onClick={() => transitionTo('register')}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
-            >
-              設定本機玩家
-            </button>
-            <button
-              style={buttonStyle}
-              className="ancient-button"
-              onClick={() => {
-                setOfflineSaves(listOfflineSaves());
-                transitionTo('load-save');
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
-            >
-              讀取存檔
-            </button>
-            <button
-              style={buttonStyle}
-              className="ancient-button"
-              onClick={() => transitionTo('prologue')}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(40, 35, 28, 0.85)'; e.currentTarget.style.transform = 'scale(1)'; }}
-            >
-              開始新存檔
-            </button>
-          </div>
-          <div className="home-mobile-utility-links" aria-label="手機版輔助入口">
-            <button onClick={() => setShowSettings(true)}>設定</button>
-            <button onClick={() => setShowNews(true)}>更新快訊</button>
-          </div>
-          {showSettings && (
+      <PaperShell footer={(<>
+        <footer className="paper-foot">
+          <span>{savedNickname ? `本機玩家：${savedNickname} · ` : ''}存檔只保存在這台裝置的瀏覽器</span>
+          <button onClick={toggleMusic} aria-pressed={musicVolume > 0}>音樂：{musicVolume > 0 ? '開' : '關'}</button>
+        </footer>
+        {showSettings && (
             <div className="home-utility-scrim" onClick={() => setShowSettings(false)}>
               <section className="home-utility-panel" role="dialog" aria-modal="true" aria-labelledby="mobile-settings-title" onClick={(event) => event.stopPropagation()}>
                 <header>
-                  <div><small>行動遊戲偏好</small><h2 id="mobile-settings-title">設定</h2></div>
+                  <div><small>本機偏好</small><h2 id="mobile-settings-title">設定</h2></div>
                   <button className="home-utility-close" onClick={() => setShowSettings(false)} aria-label="關閉設定">×</button>
                 </header>
+                <div className="home-setting-field">
+                  <span>本機玩家名稱</span>
+                  <div className="paper-name-row">
+                    <input type="text" placeholder="本機玩家名稱" value={nickname} onChange={(e) => setNickname(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveNickname(); }} />
+                    <button onClick={handleSaveNickname}>保存名稱</button>
+                  </div>
+                  {error && <small className="paper-error">{error}</small>}
+                </div>
+                <label className="home-setting-field">
+                  <span>音樂音量 <b>{Math.round(musicVolume * 100)}%</b></span>
+                  <input type="range" min="0" max="1" step="0.05" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} />
+                </label>
                 <label className="home-setting-field">
                   <span>字體大小 <b>{fontScale}%</b></span>
                   <input type="range" min="85" max="130" step="5" value={fontScale} onChange={(event) => setFontScale(Number(event.target.value))} />
-                  <small>此設定會保留在目前裝置，讓行動版文字能依閱讀需求調整。</small>
                 </label>
                 <label className="home-setting-field">
                   <span>行動介面大小 <b>{mobileUiScale}%</b></span>
                   <input aria-label="調整行動介面大小" type="range" min="80" max="110" step="5" value={mobileUiScale} onChange={(event) => setMobileUiScale(Number(event.target.value))} />
-                  <small>縮小時會保留地圖手勢範圍，僅提高橫向控制列、彈窗與按鈕的可視空間。預設為 100%。</small>
-                </label>
-                <label className="home-setting-field">
-                  <span>音樂音量 <b>{Math.round(musicVolume * 100)}%</b></span>
-                  <input type="range" min="0" max="1" step="0.05" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} />
-                  <small>會立即套用至首頁、序幕與遊戲內背景音樂。</small>
                 </label>
                 <fieldset className="home-setting-field">
                   <legend>介面佈局</legend>
                   <div className="home-layout-options">
-                    <label><input type="radio" name="strategic-layout" checked={preference === 'auto'} onChange={() => setPreference('auto')} /> 自動建議</label>
-                    <label><input type="radio" name="strategic-layout" checked={preference === 'mobile'} onChange={() => setPreference('mobile')} /> 行動戰略佈局</label>
-                    <label><input type="radio" name="strategic-layout" checked={preference === 'desktop'} onChange={() => setPreference('desktop')} /> 桌面佈局</label>
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'auto'} onChange={() => setPreference('auto')} /> 自動</label>
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'mobile'} onChange={() => setPreference('mobile')} /> 手機</label>
+                    <label><input type="radio" name="strategic-layout" checked={preference === 'desktop'} onChange={() => setPreference('desktop')} /> 桌面</label>
                   </div>
-                  <small>自動建議僅在約 640–1023px 的橫向可視區域採用行動戰略佈局；您可隨時手動覆寫。</small>
+                  <small>自動：寬約 640–1023px 的橫向畫面採用手機佈局。</small>
                 </fieldset>
-                <section className="home-account-binding-status" aria-label="帳號綁定狀態">
-                  <div><strong>Google 帳號</strong><span>尚未設定 OAuth 連結</span></div>
-                  <div><strong>Facebook 帳號</strong><span>尚未設定 OAuth 連結</span></div>
-                  <p>此副本目前只提供既有的玩家帳號登入。Google 與 Facebook 綁定必須先完成供應商 OAuth、隱私政策與上架設定，尚未將未設定的帳號誤示為已綁定。</p>
-                </section>
               </section>
             </div>
           )}
-          {showNews && (
-            <div className="home-utility-scrim" onClick={() => setShowNews(false)}>
-              <section className="home-utility-panel" role="dialog" aria-modal="true" aria-labelledby="update-news-title" onClick={(event) => event.stopPropagation()}>
-                <header>
-                  <div><small>版本與公告</small><h2 id="update-news-title">更新快訊</h2></div>
-                  <button className="home-utility-close" onClick={() => setShowNews(false)} aria-label="關閉更新快訊">×</button>
-                </header>
-                <article className="home-news-empty">
-                  <strong>公告欄已準備就緒</strong>
-                  <p>未來將在此集中呈現版本更新、平衡調整、活動資訊與維護通知。目前尚無新的手機版公告。</p>
-                </article>
-              </section>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // ===== LOGIN / REGISTER / LOGIN-FOR-LOAD VIEW =====
-  if (view === 'login' || view === 'register' || view === 'login-for-load') {
-    const isRegister = view === 'register';
-    const isForLoad = view === 'login-for-load';
-    const handleAuth = isRegister ? handleRegister : () => handleLogin(isForLoad ? 'load-save' : 'prologue');
-    return (
-      <div style={bgStyle}>
-        <MenuBackground />
-        <div style={borderStyle} />
-        {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in home-overlay">
-          <div style={{ textAlign: 'center', marginBottom: 40 }}>
-            <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
-              設定本機玩家
-            </h1>
-          </div>
-          <div style={{ width: 360, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <input
-              style={inputStyle}
-              type="text"
-              placeholder="本機玩家名稱"
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleAuth(); }}
-            />
-            {error && <div style={{ color: '#e8654a', fontSize: 14, textAlign: 'center' }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 12 }}>
-              <button
-                style={{ ...buttonStyle, flex: 1, padding: '12px', fontSize: 16 }}
-                className="ancient-button"
-                onClick={() => { transitionTo('home'); setError(''); }}
-              >
-                返回
-              </button>
-              <button
-                style={{
-                  ...buttonStyle,
-                  flex: 2,
-                  padding: '12px',
-                  fontSize: 16,
-                  background: 'rgba(80, 60, 30, 0.9)',
-                  borderColor: 'rgba(196, 163, 90, 0.7)',
-                }}
-                className="ancient-button"
-                onClick={handleAuth}
-              >
-                使用本機資料開始
-              </button>
-            </div>
-            {isForLoad && (
-              <p style={{ fontSize: 12, color: '#8a8070', textAlign: 'center', cursor: 'pointer' }}
-                onClick={() => { transitionTo('register'); setError(''); }}
-              >
-                沒有帳號？點此註冊
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
+      </>)} cloud={cloudVisible ? <div className="cloud-overlay" style={{ animation: pendingView === null ? 'cloudOpen 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards' : 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} /> : null}>
+        <div className="paper-kicker">卷一 · 天命青龍</div>
+        <h1 className="paper-title">大祁萬年錄</h1>
+        <div className="paper-sub"><Seal /><p>天下紛爭 · 六雄並起</p></div>
+        <ul className="paper-menu home-primary-actions">
+          <li><button className="is-primary" aria-label="開始新存檔" onClick={() => transitionTo('prologue')}>開始新局<small>選擇時代與政權</small></button></li>
+          <li><button aria-label="讀取存檔" onClick={() => { setOfflineSaves(listOfflineSaves()); transitionTo('load-save'); }}>讀取存檔<small>{offlineSaves.length > 0 ? `本機 ${offlineSaves.length} 份` : '尚無存檔'}</small></button></li>
+          <li><button aria-label="設定" onClick={() => { setError(''); setShowSettings(true); }}>設定<small>玩家名稱 · 音樂 · 介面</small></button></li>
+        </ul>
+      </PaperShell>
     );
   }
 
@@ -402,79 +211,33 @@ export default function HomePage() {
   // ===== ERA SELECT VIEW =====
   if (view === 'era-select') {
     return (
-      <div style={bgStyle}>
-        <MenuBackground />
-        <div style={borderStyle} />
-        {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in home-overlay">
-          <div style={{ textAlign: 'center', marginBottom: 40 }}>
-            <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>選擇時代</h1>
-            <p style={{ color: '#8a8070', fontSize: 14, marginTop: 8, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>當前可用時代：天命青龍、決戰丹江</p>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 'min(700px, calc(100vw - 48px))' }}>
-            {ERAS.map((era) => (
-              <div
-                key={era.id}
-                style={{
-                  background: era.available ? 'rgba(50, 42, 30, 0.9)' : 'rgba(30, 28, 22, 0.7)',
-                  border: `1px solid ${era.available ? 'rgba(196, 163, 90, 0.6)' : 'rgba(100, 90, 70, 0.3)'}`,
-                  borderRadius: 6,
-                  padding: '20px 24px',
-                  cursor: era.available ? 'pointer' : 'not-allowed',
-                  opacity: era.available ? 1 : 0.5,
-                  transition: 'all 0.3s',
-                  fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                }}
-                onClick={() => {
-                  if (era.available) {
-                    dispatch({ type: 'SET_ERA', era: era.name });
-                    transitionTo('tutorial-prompt');
-                  }
-                }}
-                onMouseEnter={(e) => {
-                  if (era.available) {
-                    e.currentTarget.style.background = 'rgba(70, 55, 35, 0.9)';
-                    e.currentTarget.style.transform = 'translateX(4px)';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (era.available) {
-                    e.currentTarget.style.background = 'rgba(50, 42, 30, 0.9)';
-                    e.currentTarget.style.transform = 'translateX(0)';
-                  }
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: 20, color: era.available ? '#e8d5b7' : '#6a6050', fontWeight: 600 }}>
-                      {era.name}
-                    </div>
-                    {era.id === 'tianming' ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, color: '#d8c89e', fontSize: 14, lineHeight: 1.75, marginTop: 12, maxWidth: 610 }}>
-                        {TIANMING_NARRATIVE.map((paragraph, index) => (
-                          <p key={index} style={{ margin: 0, textAlign: index === 0 ? 'center' : 'left', color: index === 0 ? '#efd889' : '#d8c89e', letterSpacing: index === 0 ? '0.08em' : '0.03em' }}>{paragraph}</p>
-                        ))}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 13, color: '#d8c89e', marginTop: 12, lineHeight: 1.75, whiteSpace: 'pre-line', maxWidth: 610 }}>{era.description}</div>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12, color: era.available ? '#c4a35a' : '#5a5040' }}>
-                    {era.available ? '可遊玩' : '敬請期待'}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <button
-            style={{ ...buttonStyle, marginTop: 24, padding: '10px 32px', fontSize: 14 }}
-            className="ancient-button"
-            onClick={() => transitionTo('home')}
-          >
-            返回首頁
-          </button>
+      <PaperShell wide cloud={cloudVisible ? <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} /> : null}>
+        {back('首頁', 'home')}
+        <h1 className="paper-heading">選擇時代</h1>
+        <div className="paper-list">
+          {ERAS.map((era) => (
+            <button
+              key={era.id}
+              className="paper-card"
+              disabled={!era.available}
+              onClick={() => {
+                if (!era.available) return;
+                dispatch({ type: 'SET_ERA', era: era.name });
+                transitionTo('tutorial-prompt');
+              }}
+            >
+              <span className="paper-card-head"><b>{era.name}</b><small>{era.available ? '可遊玩' : '敬請期待'}</small></span>
+              {era.id === 'tianming' ? (
+                <span className="paper-card-body">
+                  {TIANMING_NARRATIVE.map((paragraph, index) => <span key={index} className={index === 0 ? 'paper-quote' : undefined}>{paragraph}</span>)}
+                </span>
+              ) : (
+                <span className="paper-card-body" style={{ whiteSpace: 'pre-line' }}>{era.description}</span>
+              )}
+            </button>
+          ))}
         </div>
-      </div>
+      </PaperShell>
     );
   }
 
@@ -482,84 +245,21 @@ export default function HomePage() {
   if (view === 'tutorial-prompt') {
     const tutorialCharImg = media('tutorial-character_b1383674.png');
     return (
-      <div style={bgStyle}>
-        <MenuBackground />
-        <div style={borderStyle} />
-        {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in home-overlay">
-          <div style={{ display: 'flex', gap: 40, alignItems: 'center', maxWidth: 800 }}>
-            {/* 教學引導者立繪 */}
-            <div style={{ flexShrink: 0 }}>
-              <img
-                src={tutorialCharImg}
-                alt="教學引導者"
-                style={{
-                  width: 200,
-                  height: 320,
-                  objectFit: 'cover',
-                  borderRadius: 8,
-                  border: '2px solid rgba(240, 208, 96, 0.5)',
-                  boxShadow: '0 0 30px rgba(26, 35, 126, 0.5)',
-                }}
-              />
-            </div>
-            {/* 教學詢問文字 */}
-            <div style={{ flex: 1 }}>
-              <h2 style={{ ...titleStyle, fontSize: 28, marginBottom: 16, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>倉見引路人</h2>
-              <p style={{
-                color: '#e8d5b7',
-                fontSize: 16,
-                lineHeight: 1.8,
-                marginBottom: 24,
-                fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-              }}>
-                「歡迎來到倉見之地。無論您選擇哪一個時代，農田、城鎮、朝臣任命與軍隊編制，皆是安邦定國之基。若您初次到訪，是否需要新手教學？」
-              </p>
-              <p style={{
-                color: '#8a8070',
-                fontSize: 13,
-                marginBottom: 24,
-                fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-              }}>
-                ※ 新手教學支援任何政權；外交教學目標會依所選政權動態調整。教學可隨時關閉與喚出。
-              </p>
-              <div style={{ display: 'flex', gap: 16 }}>
-                <button
-                  style={{ ...buttonStyle, flex: 1 }}
-                  className="ancient-button"
-                  onClick={() => {
-                    dispatch({ type: 'SET_TUTORIAL_ENABLED', enabled: true });
-                    transitionTo('faction-select');
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(20, 35, 70, 0.75)'; e.currentTarget.style.transform = 'scale(1)'; }}
-                >
-                  是，需要教學
-                </button>
-                <button
-                  style={{ ...buttonStyle, flex: 1 }}
-                  className="ancient-button"
-                  onClick={() => {
-                    dispatch({ type: 'SET_TUTORIAL_ENABLED', enabled: false });
-                    transitionTo('faction-select');
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(60, 50, 35, 0.9)'; e.currentTarget.style.transform = 'scale(1.03)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(20, 35, 70, 0.75)'; e.currentTarget.style.transform = 'scale(1)'; }}
-                >
-                  否，直接開始
-                </button>
-              </div>
-            </div>
+      <PaperShell cloud={cloudVisible ? <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} /> : null}>
+        {back('選擇時代', 'era-select')}
+        <div className="paper-guide">
+          <img src={tutorialCharImg} alt="教學引導者" />
+          <div>
+            <h2 className="paper-heading">倉見引路人</h2>
+            <p>「歡迎來到倉見之地。無論您選擇哪一個時代，農田、城鎮、朝臣任命與軍隊編制，皆是安邦定國之基。若您初次到訪，是否需要新手教學？」</p>
           </div>
-          <button
-            style={{ ...buttonStyle, marginTop: 24, padding: '10px 32px', fontSize: 14 }}
-            className="ancient-button"
-            onClick={() => transitionTo('era-select')}
-          >
-            返回
-          </button>
         </div>
-      </div>
+        <small className="paper-note">新手教學支援任何政權，外交教學目標會依所選政權調整；遊戲中可隨時關閉或喚出。</small>
+        <ul className="paper-menu">
+          <li><button className="is-primary" onClick={() => { dispatch({ type: 'SET_TUTORIAL_ENABLED', enabled: true }); transitionTo('faction-select'); }}>是，需要教學</button></li>
+          <li><button onClick={() => { dispatch({ type: 'SET_TUTORIAL_ENABLED', enabled: false }); transitionTo('faction-select'); }}>否，直接開始</button></li>
+        </ul>
+      </PaperShell>
     );
   }
 
@@ -570,65 +270,24 @@ export default function HomePage() {
 
   // ===== LOAD SAVE VIEW =====
   if (view === 'load-save') {
-    const displayedSaves = offlineSaves;
-    const savesLoading = false;
     return (
-      <div style={bgStyle}>
-        <MenuBackground />
-        <div style={borderStyle} />
-        {cloudVisible && <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} />}
-        <div style={overlayStyle} className="panel-fade-in home-overlay">
-          <div style={{ textAlign: 'center', marginBottom: 40 }}>
-            <h1 style={{ ...titleStyle, fontSize: 36, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>讀取存檔</h1>
-          </div>
-          <div style={{ width: 500, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {savesLoading && <div style={{ color: '#8a8070', textAlign: 'center' }}>載入中...</div>}
-            {displayedSaves.length === 0 && (
-              <div style={{ color: '#8a8070', textAlign: 'center' }}>暫無存檔</div>
-            )}
-            {displayedSaves.map((save: any) => {
-              const saveEra = getEraConfig(save.era);
-              return (
-              <div
-                key={save.id}
-                style={{
-                  background: 'rgba(50, 42, 30, 0.9)',
-                  border: '1px solid rgba(196, 163, 90, 0.4)',
-                  borderRadius: 6,
-                  padding: '16px 20px',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s',
-                  fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                }}
-                onClick={() => handleLoadSave(save.id)}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(70, 55, 35, 0.9)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(50, 42, 30, 0.9)'; }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: 18, color: '#e8d5b7' }}>{save.saveName}</div>
-                    <div style={{ fontSize: 12, color: '#8a8070', marginTop: 4 }}>
-                      {saveEra.name} · {saveEra.factions[save.factionId]?.name || save.factionId}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#6a6050' }}>
-                    {new Date(save.updatedAt).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              );
-            })}
-            {error && <div style={{ color: '#e8654a', fontSize: 14, textAlign: 'center' }}>{error}</div>}
-          </div>
-          <button
-            style={{ ...buttonStyle, marginTop: 24, padding: '10px 32px', fontSize: 14 }}
-            className="ancient-button"
-            onClick={() => transitionTo('home')}
-          >
-            返回首頁
-          </button>
+      <PaperShell wide cloud={cloudVisible ? <div className="cloud-overlay" style={{ animation: 'cloudFadeIn 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards' }} /> : null}>
+        {back('首頁', 'home')}
+        <h1 className="paper-heading">讀取存檔</h1>
+        {error && <div className="paper-error" role="alert">{error}</div>}
+        <div className="paper-list">
+          {offlineSaves.length === 0 && <div className="paper-empty">這台裝置的瀏覽器裡還沒有存檔。</div>}
+          {offlineSaves.map((save) => {
+            const saveEra = getEraConfig(save.era);
+            return (
+              <button key={save.id} className="paper-card" onClick={() => handleLoadSave(save.id)}>
+                <span className="paper-card-head"><b>{save.saveName}</b><small>{new Date(save.updatedAt).toLocaleString()}</small></span>
+                <span className="paper-card-body">{saveEra.name} · {saveEra.factions[save.factionId]?.name || save.factionId}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </PaperShell>
     );
   }
 

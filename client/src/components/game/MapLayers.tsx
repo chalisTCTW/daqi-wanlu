@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { media } from '../../lib/media';
 import { CELL_NODE, CELL_NODE_IDS, CELLS_IMAGE_SCALE, DISPLAY_HEIGHT, DISPLAY_WIDTH } from '../../lib/mapProjection';
 

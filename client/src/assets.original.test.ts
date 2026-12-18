@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const sources = [
@@ -52,6 +52,9 @@ const staleAssetHashes = [
   '247cc41c',
 ];
 
+/** 新版介面已不使用、但原檔仍完整保留於 media 的素材。 */
+const retainedUnusedAssets = ['land_mask_proper_9ec35430.png', 'ukiyoe-bg_0e0476b1.webp'];
+
 const codexPortraits = [
   'jiangyi-character-01_4295c9ce.jpg',
   'wei-ying-character-02_1f3e9e42.jpg',
@@ -61,7 +64,15 @@ const codexPortraits = [
 
 describe('原始遊戲資產回歸契約', () => {
   it('關鍵圖片、影片與音訊均使用已恢復的原始資產路徑', () => {
-    restoredAssets.forEach((asset) => expect(sources).toContain(asset));
+    restoredAssets
+      .filter((asset) => !retainedUnusedAssets.includes(asset))
+      .forEach((asset) => expect(sources).toContain(asset));
+  });
+
+  it('暫不使用的原始素材仍保留在 media，不被刪除', () => {
+    retainedUnusedAssets.forEach((asset) => {
+      expect(existsSync(new URL(`../public/media/${asset}`, import.meta.url))).toBe(true);
+    });
   });
 
   it('逐檔 manifest 與恢復來源清單一致，且來源與媒體型別皆被記錄', () => {

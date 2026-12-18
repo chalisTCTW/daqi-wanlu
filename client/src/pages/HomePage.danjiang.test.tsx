@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,27 +48,27 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     );
 
     const videos = Array.from(container.querySelectorAll('video')) as HTMLVideoElement[];
-    expect(videos).toHaveLength(2);
+    expect(videos).toHaveLength(1);
     videos.forEach((video) => {
       expect(video.src).toContain('/media/daqigame-menu-background_6f690d21.mp4');
     });
-    expect(container.innerHTML).toContain('EduLishu');
+    expect(container.querySelector('.paper-home')).toBeTruthy();
+    expect(readFileSync(`${process.cwd()}/client/src/index.css`, 'utf8')).toContain("--daqi-font: 'EduLishu'");
   });
 
-  it('由首頁經註冊、時代選擇與教學提示後，進入只呈現決戰丹江五國的政權選擇頁', async () => {
+  it('由首頁經設定玩家名稱、時代選擇與教學提示後，進入只呈現決戰丹江五國的政權選擇頁', async () => {
     render(
       <GameProvider>
         <HomePage />
       </GameProvider>,
     );
 
-    expect(screen.getByRole('button', { name: '設定本機玩家' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '開始新存檔' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '設定本機玩家' }));
-    await completeCloudTransition();
-
+    fireEvent.click(screen.getByRole('button', { name: '設定' }));
     fireEvent.change(screen.getByPlaceholderText('本機玩家名稱'), { target: { value: '丹江驗證玩家' } });
-    fireEvent.click(screen.getByRole('button', { name: '使用本機資料開始' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存名稱' }));
+    fireEvent.click(screen.getByRole('button', { name: '開始新存檔' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -95,17 +96,17 @@ describe('Phase 48 決戰丹江首頁入口整合流程', () => {
     expect(screen.queryByText('韓氏汐州')).toBeNull();
   });
 
-  it('新存檔完成註冊後會實際掛載序章，並在第一張原始場景載入後自動推進', async () => {
+  it('設定玩家名稱後開始新存檔會實際掛載序章，並在第一張原始場景載入後自動推進', async () => {
     render(
       <GameProvider>
         <HomePage />
       </GameProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '設定本機玩家' }));
-    await completeCloudTransition();
+    fireEvent.click(screen.getByRole('button', { name: '設定' }));
     fireEvent.change(screen.getByPlaceholderText('本機玩家名稱'), { target: { value: '序章驗證玩家' } });
-    fireEvent.click(screen.getByRole('button', { name: '使用本機資料開始' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存名稱' }));
+    fireEvent.click(screen.getByRole('button', { name: '開始新存檔' }));
     await act(async () => { await Promise.resolve(); });
     await completeCloudTransition();
 

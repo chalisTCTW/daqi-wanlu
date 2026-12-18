@@ -42,23 +42,23 @@ export function CourtPanel() {
     transform: 'translateX(-50%)',
     width: 560,
     maxHeight: '70vh',
-    background: 'rgba(10,10,20,0.97)',
-    border: '1px solid #c4a35a66',
+    background: '#f2e8cf',
+    border: '1px solid rgba(138,106,68,0.45)',
     borderRadius: 8,
     padding: 20,
     zIndex: 200,
-    backdropFilter: 'blur(12px)',
+    backdropFilter: 'none',
     fontFamily: "'Noto Serif TC', 'STKaiti', serif",
     overflowY: 'auto',
-    boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+    boxShadow: '0 8px 32px rgba(43,36,27,0.24)',
   };
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
     padding: '6px 16px',
-    background: active ? '#3a2a1a' : 'transparent',
-    border: `1px solid ${active ? '#c4a35a' : '#c4a35a44'}`,
+    background: active ? '#e3cf9c' : 'transparent',
+    border: `1px solid ${active ? '#8a6a44' : 'rgba(138,106,68,0.45)'}`,
     borderRadius: 4,
-    color: active ? '#c4a35a' : '#8a8070',
+    color: active ? '#7a5216' : '#5a4a36',
     cursor: 'pointer',
     fontSize: 14,
     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -71,22 +71,22 @@ export function CourtPanel() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{
             width: 32, height: 32, borderRadius: '50%',
-            background: playerFaction.color, border: '2px solid #c4a35a',
+            background: playerFaction.color, border: '2px solid #8a6a44',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 14, color: 'white', fontWeight: 'bold',
           }}>{shortName}</div>
           <div>
-            <div style={{ color: '#c4a35a', fontSize: 16, fontWeight: 'bold' }}>
+            <div style={{ color: '#7a5216', fontSize: 16, fontWeight: 'bold' }}>
               {playerFaction.name} · 朝廷
             </div>
-            <div style={{ color: '#8a8070', fontSize: 11 }}>
+            <div style={{ color: '#5a4a36', fontSize: 11 }}>
               君主：{playerFaction.ruler}
             </div>
           </div>
         </div>
         <button
           onClick={() => dispatch({ type: 'TOGGLE_COURT_PANEL' })}
-          style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 18 }}
+          style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 18 }}
         >✕</button>
       </div>
 
@@ -99,7 +99,7 @@ export function CourtPanel() {
       {/* Talents Tab */}
       {tab === 'talents' && (
         <div>
-          <div style={{ color: '#8a8070', fontSize: 12, marginBottom: 12 }}>
+          <div style={{ color: '#5a4a36', fontSize: 12, marginBottom: 12 }}>
             人才屬性加成 — 兵：兵馬增速+2.1%、戰爭生還+10%｜法：城池耐久+2.5%、糧產+2.5%｜儒：糧產+2.5%、兵馬增速+2.1%｜神：聖人級額外+5%
           </div>
           {factionTalents.map(talent => {
@@ -109,8 +109,8 @@ export function CourtPanel() {
 
             return (
               <div key={talent.id} style={{
-                background: isLocked ? '#111' : '#1a1a2e',
-                border: `1px solid ${isAssigned ? '#c4a35a88' : '#333'}`,
+                background: isLocked ? '#f2e8cf' : '#f2e8cf',
+                border: `1px solid ${isAssigned ? '#8a6a44' : 'rgba(138,106,68,0.55)'}`,
                 borderRadius: 6,
                 padding: 12,
                 marginBottom: 8,
@@ -118,17 +118,17 @@ export function CourtPanel() {
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
-                    <span style={{ color: '#e8d5b7', fontSize: 14, fontWeight: 'bold' }}>
+                    <span style={{ color: '#7a5216', fontSize: 14, fontWeight: 'bold' }}>
                       {talent.name}
                     </span>
-                    <span style={{ color: '#8a8070', fontSize: 11, marginLeft: 8 }}>
+                    <span style={{ color: '#5a4a36', fontSize: 11, marginLeft: 8 }}>
                       {talent.attrs.map(a => {
-                        const color = a === '神' ? '#ffd700' : a === '兵' ? '#e44' : a === '法' ? '#4af' : '#4a9';
+                        const color = a === '神' ? '#7a5216' : a === '兵' ? '#a8362a' : a === '法' ? '#2f4a7a' : '#2f4a7a';
                         return <span key={a} style={{ color, marginLeft: 2 }}>{a}</span>;
                       })}
                     </span>
                     {isLocked && (
-                      <span style={{ color: '#e44', fontSize: 11, marginLeft: 8 }}>
+                      <span style={{ color: '#a8362a', fontSize: 11, marginLeft: 8 }}>
                         ({talent.unlockYear}年解鎖)
                       </span>
                     )}
@@ -139,16 +139,16 @@ export function CourtPanel() {
                         <button
                           onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId: playerFactionId, talentId: talent.id, role: 'minister' })}
                           style={{
-                            padding: '4px 10px', background: '#2d4a2d', border: '1px solid #4a8a44',
-                            borderRadius: 4, color: '#7cc472', cursor: 'pointer', fontSize: 12,
+                            padding: '4px 10px', background: '#dde6cf', border: '1px solid #4e7a45',
+                            borderRadius: 4, color: '#3f6b35', cursor: 'pointer', fontSize: 12,
                             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                           }}
                         >任朝臣</button>
                         <button
                           onClick={() => dispatch({ type: 'ASSIGN_TALENT', factionId: playerFactionId, talentId: talent.id, role: 'general' })}
                           style={{
-                            padding: '4px 10px', background: '#4a2d2d', border: '1px solid #8a4444',
-                            borderRadius: 4, color: '#c47272', cursor: 'pointer', fontSize: 12,
+                            padding: '4px 10px', background: '#f0d9cf', border: '1px solid #a8362a',
+                            borderRadius: 4, color: '#a8362a', cursor: 'pointer', fontSize: 12,
                             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                           }}
                         >任將領</button>
@@ -156,14 +156,14 @@ export function CourtPanel() {
                     )}
                     {isAssigned && (
                       <>
-                        <span style={{ color: '#c4a35a', fontSize: 12 }}>
+                        <span style={{ color: '#7a5216', fontSize: 12 }}>
                           {assignment?.role === 'minister' ? '朝臣' : '將領'}
                         </span>
                         <button
                           onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId: playerFactionId, talentId: talent.id })}
                           style={{
-                            padding: '4px 10px', background: '#333', border: '1px solid #555',
-                            borderRadius: 4, color: '#aaa', cursor: 'pointer', fontSize: 12,
+                            padding: '4px 10px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+                            borderRadius: 4, color: '#5a4a36', cursor: 'pointer', fontSize: 12,
                             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                           }}
                         >卸任</button>
@@ -171,7 +171,7 @@ export function CourtPanel() {
                     )}
                   </div>
                 </div>
-                <div style={{ color: '#5a8050', fontSize: 11, marginTop: 4 }}>
+                <div style={{ color: '#7d6c55', fontSize: 11, marginTop: 4 }}>
                   {bonusText(talent.attrs)}
                 </div>
               </div>
@@ -183,7 +183,7 @@ export function CourtPanel() {
       {/* Armies Tab */}
       {tab === 'armies' && (
         <div>
-          <div style={{ color: '#8a8070', fontSize: 12, marginBottom: 12 }}>
+          <div style={{ color: '#5a4a36', fontSize: 12, marginBottom: 12 }}>
             六軍編制 — 一階1萬、二階3萬、三階7.5萬（上限）｜可獨立指派進攻目標｜兵種依國家限制配置
           </div>
           {factionArmies.map(army => (
@@ -223,16 +223,16 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
 
   return (
     <div style={{
-      background: '#1a1a2e',
-      border: '1px solid #333',
+      background: '#f2e8cf',
+      border: '1px solid rgba(138,106,68,0.55)',
       borderRadius: 6,
       padding: 12,
       marginBottom: 8,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <div>
-          <span style={{ color: '#e8d5b7', fontSize: 14, fontWeight: 'bold' }}>{army.name}</span>
-          <span style={{ color: '#8a8070', fontSize: 11, marginLeft: 8 }}>
+          <span style={{ color: '#7a5216', fontSize: 14, fontWeight: 'bold' }}>{army.name}</span>
+          <span style={{ color: '#5a4a36', fontSize: 11, marginLeft: 8 }}>
             {army.tier}階 · {army.troops.toLocaleString()}/{maxTroops.toLocaleString()}人
           </span>
         </div>
@@ -243,10 +243,10 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
               disabled={(faction?.food || 0) < upgradeCost}
               style={{
                 padding: '4px 10px',
-                background: (faction?.food || 0) >= upgradeCost ? '#3a3a1a' : '#222',
-                border: '1px solid #c4a35a66',
+                background: (faction?.food || 0) >= upgradeCost ? '#dde6cf' : '#f2e8cf',
+                border: '1px solid rgba(138,106,68,0.45)',
                 borderRadius: 4,
-                color: (faction?.food || 0) >= upgradeCost ? '#c4a35a' : '#555',
+                color: (faction?.food || 0) >= upgradeCost ? '#7a5216' : '#7d6c55',
                 cursor: (faction?.food || 0) >= upgradeCost ? 'pointer' : 'not-allowed',
                 fontSize: 12,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -258,15 +258,15 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
 
       {/* Troops assignment */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <span style={{ color: '#8a8070', fontSize: 12 }}>兵力：</span>
+        <span style={{ color: '#5a4a36', fontSize: 12 }}>兵力：</span>
         <input
           type="number"
           placeholder="0"
           min={0}
           max={Math.min(maxTroops - army.troops, availableTroops)}
           style={{
-            width: 80, padding: '4px 8px', background: '#111', border: '1px solid #444',
-            borderRadius: 4, color: '#e8d5b7', fontSize: 12,
+            width: 80, padding: '4px 8px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+            borderRadius: 4, color: '#7a5216', fontSize: 12,
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -276,25 +276,25 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
             }
           }}
         />
-        <span style={{ color: '#5a5040', fontSize: 11 }}>
+        <span style={{ color: '#7d6c55', fontSize: 11 }}>
           (可分配：{Math.min(maxTroops - army.troops, availableTroops).toLocaleString()})
         </span>
       </div>
 
       {/* General assignment */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <span style={{ color: '#8a8070', fontSize: 12 }}>將領：</span>
+        <span style={{ color: '#5a4a36', fontSize: 12 }}>將領：</span>
         {generalTalent ? (
           <>
-            <span style={{ color: '#c4a35a', fontSize: 12 }}>{generalTalent.name}</span>
-            <span style={{ color: '#8a8070', fontSize: 11 }}>
+            <span style={{ color: '#7a5216', fontSize: 12 }}>{generalTalent.name}</span>
+            <span style={{ color: '#5a4a36', fontSize: 11 }}>
               ({generalTalent.attrs.join('·')})
             </span>
             <button
               onClick={() => dispatch({ type: 'UNASSIGN_TALENT', factionId: army.factionId, talentId: generalTalent.id })}
               style={{
-                padding: '2px 8px', background: '#333', border: '1px solid #555',
-                borderRadius: 4, color: '#aaa', cursor: 'pointer', fontSize: 11,
+                padding: '2px 8px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+                borderRadius: 4, color: '#5a4a36', cursor: 'pointer', fontSize: 11,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}
             >卸任</button>
@@ -308,8 +308,8 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
               }
             }}
             style={{
-              padding: '4px 8px', background: '#111', border: '1px solid #444',
-              borderRadius: 4, color: '#e8d5b7', fontSize: 12,
+              padding: '4px 8px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+              borderRadius: 4, color: '#7a5216', fontSize: 12,
             }}
           >
             <option value="">選擇將領...</option>
@@ -325,23 +325,23 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
         <button
           onClick={() => setShowUnits(!showUnits)}
           style={{
-            padding: '4px 10px', background: '#1a2a3a', border: '1px solid #4a6a8a',
-            borderRadius: 4, color: '#7a9aca', cursor: 'pointer', fontSize: 12,
+            padding: '4px 10px', background: '#d9e2e6', border: '1px solid #2f4a7a',
+            borderRadius: 4, color: '#2f4a7a', cursor: 'pointer', fontSize: 12,
             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}
         >{showUnits ? '收起兵種' : '配置兵種'}</button>
         {Object.keys(army.unitComposition).length > 0 && (
-          <span style={{ color: '#8a8070', fontSize: 11, marginLeft: 8 }}>
+          <span style={{ color: '#5a4a36', fontSize: 11, marginLeft: 8 }}>
             {Object.entries(army.unitComposition).filter(([,v]) => v > 0).map(([k,v]) => `${k}:${v}`).join('、')}
           </span>
         )}
       </div>
 
       {showUnits && (
-        <div style={{ background: '#111', padding: 8, borderRadius: 4, marginBottom: 8 }}>
+        <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4, marginBottom: 8 }}>
           {allowedUnits.map(unit => (
             <div key={unit} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ color: '#8a8070', fontSize: 12, width: 60 }}>{unit}</span>
+              <span style={{ color: '#5a4a36', fontSize: 12, width: 60 }}>{unit}</span>
               <input
                 type="number"
                 placeholder="0"
@@ -349,8 +349,8 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
                 value={unitInputs[unit] || army.unitComposition[unit] || ''}
                 onChange={(e) => setUnitInputs({ ...unitInputs, [unit]: e.target.value })}
                 style={{
-                  width: 60, padding: '2px 4px', background: '#1a1a2e', border: '1px solid #444',
-                  borderRadius: 4, color: '#e8d5b7', fontSize: 12,
+                  width: 60, padding: '2px 4px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+                  borderRadius: 4, color: '#7a5216', fontSize: 12,
                 }}
               />
             </div>
@@ -366,8 +366,8 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
               setShowUnits(false);
             }}
             style={{
-              marginTop: 4, padding: '4px 10px', background: '#2d4a2d', border: '1px solid #4a8a44',
-              borderRadius: 4, color: '#7cc472', cursor: 'pointer', fontSize: 12,
+              marginTop: 4, padding: '4px 10px', background: '#dde6cf', border: '1px solid #4e7a45',
+              borderRadius: 4, color: '#3f6b35', cursor: 'pointer', fontSize: 12,
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
             }}
           >確認配置</button>
@@ -376,21 +376,21 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
 
       {/* Target assignment */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <span style={{ color: '#8a8070', fontSize: 12 }}>進攻目標：</span>
+        <span style={{ color: '#5a4a36', fontSize: 12 }}>進攻目標：</span>
         {army.targetNodeId ? (
           <>
-            <span style={{ color: '#e44', fontSize: 12 }}>{army.targetNodeId}</span>
+            <span style={{ color: '#a8362a', fontSize: 12 }}>{army.targetNodeId}</span>
             <button
               onClick={() => dispatch({ type: 'SET_ARMY_TARGET', armyId: army.id, targetNodeId: null })}
               style={{
-                padding: '2px 8px', background: '#333', border: '1px solid #555',
-                borderRadius: 4, color: '#aaa', cursor: 'pointer', fontSize: 11,
+                padding: '2px 8px', background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)',
+                borderRadius: 4, color: '#5a4a36', cursor: 'pointer', fontSize: 11,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}
             >取消</button>
           </>
         ) : (
-          <span style={{ color: '#5a5040', fontSize: 11 }}>未指派</span>
+          <span style={{ color: '#7d6c55', fontSize: 11 }}>未指派</span>
         )}
       </div>
     </div>

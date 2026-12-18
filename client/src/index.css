@@ -1093,62 +1093,17 @@
 /* ============ 古風立體按鈕 ============ */
 .ancient-btn {
   position: relative;
-  border-radius: 6px 6px 4px 4px;
-  border: 1px solid rgba(255, 215, 100, 0.35);
-  background: linear-gradient(180deg, rgba(60, 50, 35, 0.85) 0%, rgba(40, 33, 22, 0.9) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 215, 100, 0.15),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.3),
-    0 2px 4px rgba(0, 0, 0, 0.35),
-    0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: all 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 4px;
+  border: 1px solid rgba(138, 106, 68, 0.6);
+  background: #f2e8cf;
+  color: #3a2f22;
+  box-shadow: none;
+  transition: background 0.12s ease, transform 0.08s ease;
   cursor: pointer;
 }
-.ancient-btn:hover {
-  background: linear-gradient(180deg, rgba(70, 58, 40, 0.9) 0%, rgba(50, 40, 28, 0.95) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 215, 100, 0.2),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.25),
-    0 3px 6px rgba(0, 0, 0, 0.4),
-    0 1px 3px rgba(0, 0, 0, 0.3);
-  transform: translateY(-1px);
-}
-.ancient-btn:active {
-  transform: translateY(0);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.25);
-}
-.ancient-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  transform: none;
-}
-
-/* 古風按鈕裝飾角 */
-.ancient-btn::before,
-.ancient-btn::after {
-  content: '';
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: 1px solid rgba(255, 215, 100, 0.3);
-  pointer-events: none;
-}
-.ancient-btn::before {
-  top: 2px;
-  left: 2px;
-  border-right: none;
-  border-bottom: none;
-  border-radius: 3px 0 0 0;
-}
-.ancient-btn::after {
-  bottom: 2px;
-  right: 2px;
-  border-left: none;
-  border-top: none;
-  border-radius: 0 0 3px 0;
-}
+.ancient-btn:hover { background: #ead9b0; }
+.ancient-btn:active { transform: translateY(1px); }
+.ancient-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
 /* ============ 文字立體陰影 ============ */
 .text-3d {
@@ -1470,7 +1425,7 @@
 .hud-menu > button:hover { background: var(--daqi-paper-2); }
 .hud-menu-row select { font-family: var(--daqi-font); font-size: 15px; background: var(--daqi-paper); color: var(--daqi-ink); border: 1px solid var(--daqi-rule); padding: 4px 6px; }
 .hud-rail { position: absolute; right: 16px; top: 108px; display: flex; flex-direction: column; gap: 6px; z-index: 100; }
-.hud-rail button { position: relative; width: 64px; height: 72px; writing-mode: vertical-rl; font-size: 19px; letter-spacing: 0.12em; background: var(--daqi-paper); color: var(--daqi-ink); border: 1px solid var(--daqi-rule); display: flex; align-items: center; justify-content: center; }
+.hud-rail button { position: relative; width: 64px; height: 56px; writing-mode: vertical-rl; font-size: 19px; letter-spacing: 0.12em; background: var(--daqi-paper); color: var(--daqi-ink); border: 1px solid var(--daqi-rule); display: flex; align-items: center; justify-content: center; }
 .hud-rail button:hover { background: var(--daqi-paper-2); }
 .hud-rail button.is-active { background: var(--daqi-dai); color: var(--daqi-paper); border-color: var(--daqi-dai-edge); }
 .hud-rail-rule { height: 1px; background: var(--daqi-rule); margin: 4px 8px; }
@@ -1512,3 +1467,10 @@
 .hud-build-button[aria-pressed=true] small { color: rgba(242, 232, 207, 0.8); }
 .hud-build-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .hud-build-status { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; padding: 4px 12px; font-size: 14px; box-shadow: none; }
+.hud-rail-group { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(138, 106, 68, 0.55); }
+.hud-rail-group:nth-child(3) { border-bottom: none; padding-bottom: 0; }
+.hud-rail-label { font-family: var(--daqi-font); font-size: 12px; color: var(--daqi-ink-2); text-align: center; background: rgba(242, 232, 207, 0.85); padding: 1px 0; letter-spacing: 0.2em; }
+.hud-rail .hud-rail-group button { height: 56px; }
+.capital-crumb { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #8a6a44; font-family: var(--daqi-font); }
+.capital-crumb span { font-size: 14px; color: #5a4a36; }
+.capital-crumb strong { font-size: 24px; letter-spacing: 0.1em; color: #2b241b; }

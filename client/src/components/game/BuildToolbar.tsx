@@ -175,21 +175,21 @@ export function BuildToolbar({ visible = true, mobile = false }: { visible?: boo
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          background: 'rgba(15,15,25,0.98)',
-          border: '2px solid #c4a35a',
+          background: '#f2e8cf',
+          border: '2px solid #8a6a44',
           borderRadius: 12,
           padding: 24,
           zIndex: 200,
           minWidth: 320,
           fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-          boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+          boxShadow: '0 8px 32px rgba(43,36,27,0.24)',
         }}>
-          <h3 style={{ color: '#c4a35a', fontSize: 18, margin: '0 0 16px 0', textAlign: 'center' }}>建造新城鎮</h3>
-          <div style={{ color: '#a0a0b0', fontSize: 13, marginBottom: 12 }}>
+          <h3 style={{ color: '#7a5216', fontSize: 18, margin: '0 0 16px 0', textAlign: 'center' }}>建造新城鎮</h3>
+          <div style={{ color: '#5a4a36', fontSize: 13, marginBottom: 12 }}>
             座標：({Math.round(pendingCityPos.x)}, {Math.round(pendingCityPos.y)})
           </div>
           <div style={{ marginBottom: 12 }}>
-            <label style={{ color: '#8a8070', fontSize: 12, display: 'block', marginBottom: 4 }}>城鎮名稱</label>
+            <label style={{ color: '#5a4a36', fontSize: 12, display: 'block', marginBottom: 4 }}>城鎮名稱</label>
             <input
               type="text"
               value={pendingCityName}
@@ -197,27 +197,27 @@ export function BuildToolbar({ visible = true, mobile = false }: { visible?: boo
               style={{
                 width: '100%',
                 padding: '8px 10px',
-                background: '#1a1a2e',
-                border: '1px solid #444',
+                background: '#f2e8cf',
+                border: '1px solid rgba(138,106,68,0.55)',
                 borderRadius: 4,
-                color: '#e0e0e0',
+                color: '#2b241b',
                 fontSize: 14,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}
             />
           </div>
           <div style={{ marginBottom: 16 }}>
-            <label style={{ color: '#8a8070', fontSize: 12, display: 'block', marginBottom: 4 }}>連接道路至（可選，留空自動選最近城鎮）</label>
+            <label style={{ color: '#5a4a36', fontSize: 12, display: 'block', marginBottom: 4 }}>連接道路至（可選，留空自動選最近城鎮）</label>
             <select
               value={pendingCityRoadTo || ''}
               onChange={(e) => setPendingCityRoadTo(e.target.value || null)}
               style={{
                 width: '100%',
                 padding: '8px 10px',
-                background: '#1a1a2e',
-                border: '1px solid #444',
+                background: '#f2e8cf',
+                border: '1px solid rgba(138,106,68,0.55)',
                 borderRadius: 4,
-                color: '#e0e0e0',
+                color: '#2b241b',
                 fontSize: 13,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}
@@ -235,10 +235,10 @@ export function BuildToolbar({ visible = true, mobile = false }: { visible?: boo
               onClick={confirmBuildCity}
               style={{
                 padding: '8px 24px',
-                background: '#3a3a4e',
-                border: '1px solid #c4a35a',
+                background: '#f2e8cf',
+                border: '1px solid #8a6a44',
                 borderRadius: 6,
-                color: '#c4a35a',
+                color: '#7a5216',
                 cursor: 'pointer',
                 fontSize: 14,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -254,10 +254,10 @@ export function BuildToolbar({ visible = true, mobile = false }: { visible?: boo
               }}
               style={{
                 padding: '8px 24px',
-                background: '#1a1a2e',
-                border: '1px solid #444',
+                background: '#f2e8cf',
+                border: '1px solid rgba(138,106,68,0.55)',
                 borderRadius: 6,
-                color: '#888',
+                color: '#5a4a36',
                 cursor: 'pointer',
                 fontSize: 14,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",

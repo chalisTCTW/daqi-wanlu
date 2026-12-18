@@ -16,15 +16,13 @@ import { CharacterCodexPanel } from './CharacterCodexPanel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-const CAPITAL_TABS: { id: 'court' | 'army' | 'academy' | 'bureau' | 'jifu' | 'policy' | 'royal'; label: string }[] = [
-  { id: 'court', label: '朝堂' },
-  { id: 'army', label: '軍府' },
-  { id: 'academy', label: '學府' },
-  { id: 'bureau', label: '計府' },
-  { id: 'jifu', label: '稷府' },
-  { id: 'policy', label: '政策' },
-  { id: 'royal', label: '宗府' },
+type CapitalTabId = 'court' | 'army' | 'academy' | 'bureau' | 'jifu' | 'policy' | 'royal';
+const CAPITAL_TAB_GROUPS: { label: string; tabs: { id: CapitalTabId; label: string }[] }[] = [
+  { label: '朝堂', tabs: [{ id: 'court', label: '朝堂' }] },
+  { label: '政策律令', tabs: [{ id: 'policy', label: '政策' }] },
+  { label: '內閣', tabs: [{ id: 'army', label: '軍府' }, { id: 'academy', label: '學府' }, { id: 'jifu', label: '稷府' }, { id: 'bureau', label: '計府' }, { id: 'royal', label: '宗府' }] },
 ];
+const TUTORIAL_TAB: Record<string, CapitalTabId> = { development: 'bureau', minister: 'court', army: 'army', policy: 'policy', diplomacy: 'jifu' };
 const UI_SCALE_STEPS = [80, 90, 100, 110, 125, 150];
 
 export interface TopBarProps { uiScale?: number; onUiScaleChange?: (value: number) => void }
@@ -276,20 +274,28 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
       </div>
 
       <nav className="hud-rail" aria-label="國政">
-        {CAPITAL_TABS.map((tab) => {
-          const active = Boolean(state.showCapitalPanel) && state.capitalPanelTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={active ? 'is-active' : undefined}
-              aria-pressed={active}
-              onClick={() => dispatch(active ? { type: 'CLOSE_CAPITAL_PANEL' } : { type: 'OPEN_CAPITAL_PANEL', tab: tab.id })}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+        {CAPITAL_TAB_GROUPS.map((group, gi) => (
+          <div key={group.label} className="hud-rail-group" role="group" aria-label={group.label}>
+            {gi === 2 && <span className="hud-rail-label" aria-hidden="true">內閣</span>}
+            {group.tabs.map((tab) => {
+              const active = Boolean(state.showCapitalPanel) && state.capitalPanelTab === tab.id;
+              const tutorialStep = state.activeTutorial ? (state.tutorialProgress?.[state.activeTutorial] || 0) : -1;
+              const isTutorialTarget = tutorialStep === 0 && !state.showCapitalPanel && TUTORIAL_TAB[state.activeTutorial || ''] === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={[active ? 'is-active' : '', isTutorialTarget ? 'tutorial-highlight' : ''].filter(Boolean).join(' ') || undefined}
+                  data-tutorial-target={isTutorialTarget ? tab.id : undefined}
+                  aria-pressed={active}
+                  onClick={() => dispatch(active ? { type: 'CLOSE_CAPITAL_PANEL' } : { type: 'OPEN_CAPITAL_PANEL', tab: tab.id })}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ))}
         <span className="hud-rail-rule" aria-hidden="true" />
         <button type="button" className="codex-entry-button" aria-label={state.pendingCodexNotification ? '風雲史錄，有新收錄' : '風雲史錄'} onClick={() => setShowCodex(true)}>
           史錄
@@ -316,7 +322,7 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
             inset: 0,
             width: '100vw',
             height: '100dvh',
-            background: 'rgba(0,0,0,0.7)',
+            background: 'rgba(43,36,27,0.21)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -334,14 +340,14 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
               width: 'min(460px, calc(100vw - 40px))',
               maxHeight: 'calc(100dvh - 40px)',
               overflow: 'auto',
-              background: 'rgba(20,18,15,0.98)',
-              border: '1px solid #c4a35a44',
+              background: '#f2e8cf',
+              border: '1px solid rgba(138,106,68,0.45)',
               borderRadius: 8,
               padding: 24,
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
             }}
           >
-            <h3 className="text-3d" style={{ color: '#e8d5b7', fontSize: 19, marginBottom: 16, textAlign: 'center' }}>管理檔案</h3>
+            <h3 className="text-3d" style={{ color: '#7a5216', fontSize: 19, marginBottom: 16, textAlign: 'center' }}>管理檔案</h3>
 
             {/* Tab buttons */}
             <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
@@ -351,11 +357,11 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                 style={{
                   flex: 1,
                   padding: '8px',
-                  color: fileDialogTab === 'save' ? '#e8d5b7' : '#8a8070',
+                  color: fileDialogTab === 'save' ? '#7a5216' : '#5a4a36',
                   fontSize: 15,
                   fontWeight: fileDialogTab === 'save' ? 'bold' : 'normal',
                   fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                  background: fileDialogTab === 'save' ? 'linear-gradient(180deg, rgba(70,55,35,0.9) 0%, rgba(50,38,22,0.95) 100%)' : undefined,
+                  background: fileDialogTab === 'save' ? '#e3cf9c' : undefined,
                 }}
               >
                 存檔
@@ -366,11 +372,11 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                 style={{
                   flex: 1,
                   padding: '8px',
-                  color: fileDialogTab === 'load' ? '#e8d5b7' : '#8a8070',
+                  color: fileDialogTab === 'load' ? '#7a5216' : '#5a4a36',
                   fontSize: 15,
                   fontWeight: fileDialogTab === 'load' ? 'bold' : 'normal',
                   fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                  background: fileDialogTab === 'load' ? 'linear-gradient(180deg, rgba(70,55,35,0.9) 0%, rgba(50,38,22,0.95) 100%)' : undefined,
+                  background: fileDialogTab === 'load' ? '#e3cf9c' : undefined,
                 }}
               >
                 讀檔
@@ -378,33 +384,33 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
             </div>
 
             {saveError && (
-              <div style={{ color: '#e8654a', fontSize: 14, textAlign: 'center', marginBottom: 12, padding: '8px', background: 'rgba(232,101,74,0.1)', borderRadius: 4 }}>
+              <div style={{ color: '#a8362a', fontSize: 14, textAlign: 'center', marginBottom: 12, padding: '8px', background: '#f0d9cf', borderRadius: 4 }}>
                 {saveError}
               </div>
             )}
             {saveSuccess && (
-              <div style={{ color: '#4a9', fontSize: 14, textAlign: 'center', marginBottom: 12, padding: '8px', background: 'rgba(74,170,153,0.1)', borderRadius: 4 }}>
+              <div style={{ color: '#2f4a7a', fontSize: 14, textAlign: 'center', marginBottom: 12, padding: '8px', background: '#d9e2e6', borderRadius: 4 }}>
                 {saveSuccess}
               </div>
             )}
             {(
-              <section style={{ marginBottom: 16, padding: 12, border: '1px solid #c4a35a33', borderRadius: 6, background: 'rgba(64,53,32,0.25)' }}>
-                <strong style={{ display: 'block', color: '#e8d5b7', fontSize: 15, marginBottom: 5 }}>離線備份</strong>
-                <p style={{ color: '#bcae8d', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>備份包含本機玩家、風雲史錄、靈蘊與所有存檔；換機前請先匯出。</p>
+              <section style={{ marginBottom: 16, padding: 12, border: '1px solid rgba(138,106,68,0.45)', borderRadius: 6, background: '#e3cf9c' }}>
+                <strong style={{ display: 'block', color: '#7a5216', fontSize: 15, marginBottom: 5 }}>離線備份</strong>
+                <p style={{ color: '#7a5216', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>備份包含本機玩家、風雲史錄、靈蘊與所有存檔；換機前請先匯出。</p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#d9c179', fontSize: 14 }} onClick={handleExportOfflineBackup}>匯出備份</button>
-                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#d9c179', fontSize: 14 }} onClick={() => backupImportRef.current?.click()}>選擇備份</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#7a5216', fontSize: 14 }} onClick={handleExportOfflineBackup}>匯出備份</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#7a5216', fontSize: 14 }} onClick={() => backupImportRef.current?.click()}>選擇備份</button>
                   <input ref={backupImportRef} type="file" accept="application/json,.json" onChange={handleSelectOfflineBackup} style={{ display: 'none' }} />
                 </div>
               </section>
             )}
             {pendingBackupImport && (
-              <section style={{ marginBottom: 16, padding: 12, border: '1px solid #e08b4f88', borderRadius: 6, background: 'rgba(112,64,28,0.22)' }} role="alert">
-                <strong style={{ display: 'block', color: '#ffd09b', fontSize: 15, marginBottom: 5 }}>確認還原本機備份</strong>
-                <p style={{ color: '#e8d5b7', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>此備份含 {pendingBackupImport.saves.length} 份存檔。確認後會取代目前裝置的存檔與圖鑑／靈蘊進度，無法復原。</p>
+              <section style={{ marginBottom: 16, padding: 12, border: '1px solid #8a6a44', borderRadius: 6, background: '#e3cf9c' }} role="alert">
+                <strong style={{ display: 'block', color: '#7a5216', fontSize: 15, marginBottom: 5 }}>確認還原本機備份</strong>
+                <p style={{ color: '#7a5216', fontSize: 13, lineHeight: 1.55, margin: '0 0 10px' }}>此備份含 {pendingBackupImport.saves.length} 份存檔。確認後會取代目前裝置的存檔與圖鑑／靈蘊進度，無法復原。</p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#8a8070', fontSize: 14 }} onClick={() => setPendingBackupImport(null)}>取消</button>
-                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#ffd09b', fontSize: 14 }} onClick={confirmOfflineBackupImport}>確認還原</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#5a4a36', fontSize: 14 }} onClick={() => setPendingBackupImport(null)}>取消</button>
+                  <button className="ancient-btn" style={{ flex: 1, minHeight: 44, color: '#7a5216', fontSize: 14 }} onClick={confirmOfflineBackupImport}>確認還原</button>
                 </div>
               </section>
             )}
@@ -420,10 +426,10 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                   style={{
                     width: '100%',
                     padding: '10px 14px',
-                    background: 'rgba(30,28,22,0.9)',
-                    border: '1px solid #c4a35a44',
+                    background: '#f2e8cf',
+                    border: '1px solid rgba(138,106,68,0.45)',
                     borderRadius: 4,
-                    color: '#e8d5b7',
+                    color: '#7a5216',
                     fontSize: 15,
                     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                     outline: 'none',
@@ -439,7 +445,7 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                   style={{
                     width: '100%',
                     padding: '10px',
-                    color: '#e8d5b7',
+                    color: '#7a5216',
                     fontSize: 15,
                     fontWeight: 'bold',
                     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -448,31 +454,31 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                 >
                   保存至本機
                 </button>
-                <div style={{ borderTop: '1px solid #c4a35a22', paddingTop: 12 }}>
-                  <div style={{ color: '#8a8070', fontSize: 13, marginBottom: 8 }}>現有存檔（點擊可讀取）：</div>
+                <div style={{ borderTop: '1px solid rgba(138,106,68,0.45)', paddingTop: 12 }}>
+                  <div style={{ color: '#5a4a36', fontSize: 13, marginBottom: 8 }}>現有存檔（點擊可讀取）：</div>
                   {displayedSaves.length === 0 && (
-                    <div style={{ color: '#8a8070', fontSize: 13 }}>暫無存檔</div>
+                    <div style={{ color: '#5a4a36', fontSize: 13 }}>暫無存檔</div>
                   )}
                   {displayedSaves.map((save: any) => (
                     <div key={save.id} style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      padding: '8px 12px', background: 'rgba(30,28,22,0.6)', borderRadius: 4,
-                      marginBottom: 6, border: '1px solid #c4a35a22',
+                      padding: '8px 12px', background: 'rgba(43,36,27,0.18)', borderRadius: 4,
+                      marginBottom: 6, border: '1px solid rgba(138,106,68,0.45)',
                     }}>
                       <div
                         style={{ cursor: 'pointer', flex: 1 }}
                         onClick={() => handleLoadSave(save.id)}
                       >
-                        <div style={{ fontSize: 14, color: '#e8d5b7' }}>
+                        <div style={{ fontSize: 14, color: '#7a5216' }}>
                           {save.saveName}
-                          {save.isAutoSave && <span style={{ fontSize: 11, color: '#6a8a6a', marginLeft: 6 }}>（自動）</span>}
+                          {save.isAutoSave && <span style={{ fontSize: 11, color: '#5a4a36', marginLeft: 6 }}>（自動）</span>}
                         </div>
-                        <div style={{ fontSize: 11, color: '#6a6050' }}>{new Date(save.updatedAt).toLocaleString()}</div>
+                        <div style={{ fontSize: 11, color: '#7d6c55' }}>{new Date(save.updatedAt).toLocaleString()}</div>
                       </div>
                       <button
                         onClick={() => handleDeleteSave(save.id)}
                         className="ancient-btn"
-                        style={{ padding: '4px 10px', color: '#e8654a', fontSize: 12, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}
+                        style={{ padding: '4px 10px', color: '#a8362a', fontSize: 12, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}
                       >
                         刪除
                       </button>
@@ -486,15 +492,15 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
             {fileDialogTab === 'load' && (
               <div>
                 {displayedSaves.length === 0 && (
-                  <div style={{ color: '#8a8070', textAlign: 'center' }}>暫無存檔</div>
+                  <div style={{ color: '#5a4a36', textAlign: 'center' }}>暫無存檔</div>
                 )}
                 {displayedSaves.map((save: any) => (
                   <div
                     key={save.id}
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      background: 'rgba(50, 42, 30, 0.9)',
-                      border: '1px solid rgba(196, 163, 90, 0.4)',
+                      background: '#f2e8cf',
+                      border: '1px solid rgba(138,106,68,0.45)',
                       borderRadius: 6,
                       padding: '12px 16px',
                       marginBottom: 8,
@@ -505,21 +511,21 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
                       style={{ cursor: 'pointer', flex: 1 }}
                       onClick={() => handleLoadSave(save.id)}
                     >
-                      <div style={{ fontSize: 16, color: '#e8d5b7' }}>
+                      <div style={{ fontSize: 16, color: '#7a5216' }}>
                         {save.saveName}
-                        {save.isAutoSave && <span style={{ fontSize: 11, color: '#6a8a6a', marginLeft: 6 }}>（自動）</span>}
+                        {save.isAutoSave && <span style={{ fontSize: 11, color: '#5a4a36', marginLeft: 6 }}>（自動）</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: '#8a8070', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: '#5a4a36', marginTop: 2 }}>
                         {save.era} · {getEraConfig(save.era).factions[save.factionId]?.name || save.factionId}
                       </div>
-                      <div style={{ fontSize: 11, color: '#6a6050', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: '#7d6c55', marginTop: 2 }}>
                         {new Date(save.updatedAt).toLocaleString()}
                       </div>
                     </div>
                     <button
                       onClick={() => handleDeleteSave(save.id)}
                       className="ancient-btn"
-                      style={{ padding: '4px 10px', color: '#e8654a', fontSize: 12, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}
+                      style={{ padding: '4px 10px', color: '#a8362a', fontSize: 12, fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}
                     >
                       刪除
                     </button>
@@ -535,7 +541,7 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
               style={{
                 width: '100%',
                 padding: '10px',
-                color: '#8a8070',
+                color: '#5a4a36',
                 fontSize: 15,
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                 marginTop: 12,

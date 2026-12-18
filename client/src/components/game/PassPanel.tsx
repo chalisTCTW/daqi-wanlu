@@ -37,56 +37,56 @@ export function PassPanel({ passId }: { passId: string }) {
   return (
     <div style={{
       position: 'absolute',
-      right: 20,
-      top: 70,
+      right: 96,
+      top: 96,
       width: 280,
-      background: 'rgba(10,10,20,0.95)',
-      border: '1px solid #c4a35a',
+      background: '#f2e8cf',
+      border: '1px solid #8a6a44',
       borderRadius: 8,
       padding: 16,
       zIndex: 50,
-      backdropFilter: 'blur(8px)',
+      backdropFilter: 'none',
       fontFamily: "'Noto Serif TC', 'STKaiti', serif",
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <h3 style={{ color: '#c4a35a', fontSize: 16, fontWeight: 'bold', margin: 0 }}>
+        <h3 style={{ color: '#7a5216', fontSize: 16, fontWeight: 'bold', margin: 0 }}>
           關隘 · {pass.name}
         </h3>
         <button
           onClick={() => dispatch({ type: 'SELECT_PASS', passId: null })}
-          style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 18 }}
+          style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 18 }}
         >
           ✕
         </button>
       </div>
 
-      <div style={{ marginBottom: 10, fontSize: 12, color: '#c4b89a' }}>
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#7a5216' }}>
         <div>駐守方：<span style={{ color: faction?.color }}>{faction?.name}</span></div>
-        <div style={{ marginTop: 4, color: '#8a8070' }}>
+        <div style={{ marginTop: 4, color: '#5a4a36' }}>
           {fromNode?.name} ↔ {toNode?.name}
         </div>
-        <div style={{ marginTop: 4, color: '#8a8070' }}>
-          駐軍：<span style={{ color: '#e8d5b7' }}>{Math.floor(pass.garrison).toLocaleString()}</span>
+        <div style={{ marginTop: 4, color: '#5a4a36' }}>
+          駐軍：<span style={{ color: '#7a5216' }}>{Math.floor(pass.garrison).toLocaleString()}</span>
         </div>
-        {stationedArmy && <div style={{ marginTop: 4, color: '#9fd4f4' }}>中央軍：{stationedArmy.name}（{Math.floor(stationedArmy.troops).toLocaleString()}）</div>}
+        {stationedArmy && <div style={{ marginTop: 4, color: '#2f4a7a' }}>中央軍：{stationedArmy.name}（{Math.floor(stationedArmy.troops).toLocaleString()}）</div>}
       </div>
 
-      <div style={{ background: '#1a1a2e', padding: 8, borderRadius: 4, marginBottom: 12 }}>
+      <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4, marginBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: '#8a8070', fontSize: 10 }}>等級</span>
-          <span style={{ color: '#e8d5b7', fontSize: 12 }}>Lv. {pass.level}</span>
+          <span style={{ color: '#5a4a36', fontSize: 10 }}>等級</span>
+          <span style={{ color: '#7a5216', fontSize: 12 }}>Lv. {pass.level}</span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-          <span style={{ color: '#8a8070', fontSize: 10 }}>耐久度</span>
-          <span style={{ color: '#e8d5b7', fontSize: 12 }}>
+          <span style={{ color: '#5a4a36', fontSize: 10 }}>耐久度</span>
+          <span style={{ color: '#7a5216', fontSize: 12 }}>
             {Math.floor(pass.durability).toLocaleString()} / {Math.floor(pass.maxDurability).toLocaleString()}
           </span>
         </div>
-        <div style={{ height: 4, background: '#333', borderRadius: 2, marginTop: 6 }}>
+        <div style={{ height: 4, background: '#f2e8cf', borderRadius: 2, marginTop: 6 }}>
           <div style={{
             height: '100%',
             width: `${durabilityRatio * 100}%`,
-            background: durabilityRatio > 0.5 ? '#4caf50' : durabilityRatio > 0.25 ? '#ff9800' : '#f44336',
+            background: durabilityRatio > 0.5 ? '#dde6cf' : durabilityRatio > 0.25 ? '#e3cf9c' : '#f0d9cf',
             borderRadius: 2,
           }} />
         </div>
@@ -95,8 +95,8 @@ export function PassPanel({ passId }: { passId: string }) {
       {isPlayerPass && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {/* Garrison troops */}
-          <div style={{ background: '#1a1a2e', padding: 8, borderRadius: 4 }}>
-            <div style={{ color: '#8a8070', fontSize: 10, marginBottom: 4 }}>派兵駐守</div>
+          <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4 }}>
+            <div style={{ color: '#5a4a36', fontSize: 10, marginBottom: 4 }}>派兵駐守</div>
             <div style={{ display: 'flex', gap: 4 }}>
               <input
                 type="number"
@@ -105,10 +105,10 @@ export function PassPanel({ passId }: { passId: string }) {
                 placeholder="兵力數量"
                 style={{
                   flex: 1,
-                  background: '#0a0a14',
-                  border: '1px solid #4a4a5a',
+                  background: '#f2e8cf',
+                  border: '1px solid rgba(138,106,68,0.55)',
                   borderRadius: 3,
-                  color: '#e8d5b7',
+                  color: '#7a5216',
                   fontSize: 12,
                   padding: '4px 8px',
                   fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -124,10 +124,10 @@ export function PassPanel({ passId }: { passId: string }) {
                 disabled={!canSendGarrison}
                 style={{
                   padding: '4px 10px',
-                  background: canSendGarrison ? '#2d5a27' : '#1a1a2e',
-                  border: '1px solid #4a8a3a',
+                  background: canSendGarrison ? '#dde6cf' : '#f2e8cf',
+                  border: '1px solid #4e7a45',
                   borderRadius: 3,
-                  color: canSendGarrison ? '#6ada5a' : '#555',
+                  color: canSendGarrison ? '#3f6b35' : '#7d6c55',
                   cursor: canSendGarrison ? 'pointer' : 'not-allowed',
                   fontSize: 11,
                   fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -138,14 +138,14 @@ export function PassPanel({ passId }: { passId: string }) {
             </div>
           </div>
 
-          <div style={{ background: '#1a1a2e', padding: 8, borderRadius: 4 }}>
-            <div style={{ color: '#8a8070', fontSize: 10, marginBottom: 4 }}>中央軍駐守</div>
+          <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4 }}>
+            <div style={{ color: '#5a4a36', fontSize: 10, marginBottom: 4 }}>中央軍駐守</div>
             <div style={{ display: 'flex', gap: 4 }}>
-              <select value={selectedArmyId} onChange={(event) => setSelectedArmyId(event.target.value)} style={{ flex: 1, minWidth: 0, background: '#0a0a14', border: '1px solid #4a4a5a', borderRadius: 3, color: '#e8d5b7', fontSize: 11, padding: '4px' }}>
+              <select value={selectedArmyId} onChange={(event) => setSelectedArmyId(event.target.value)} style={{ flex: 1, minWidth: 0, background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)', borderRadius: 3, color: '#7a5216', fontSize: 11, padding: '4px' }}>
                 <option value="">選擇中央軍</option>
                 {eligibleArmies.map((army) => <option key={army.id} value={army.id}>{army.name}（{Math.floor(army.troops).toLocaleString()}）</option>)}
               </select>
-              <button disabled={!selectedArmyId} onClick={() => { if (selectedArmyId) { dispatch({ type: 'STATION_ARMY_AT_PASS', passId, armyId: selectedArmyId }); setSelectedArmyId(''); } }} style={{ padding: '4px 8px', background: selectedArmyId ? '#2d4a5a' : '#1a1a2e', border: '1px solid #4a6a8a', borderRadius: 3, color: selectedArmyId ? '#9fd4f4' : '#555', cursor: selectedArmyId ? 'pointer' : 'not-allowed', fontSize: 11 }}>駐守</button>
+              <button disabled={!selectedArmyId} onClick={() => { if (selectedArmyId) { dispatch({ type: 'STATION_ARMY_AT_PASS', passId, armyId: selectedArmyId }); setSelectedArmyId(''); } }} style={{ padding: '4px 8px', background: selectedArmyId ? '#d9e2e6' : '#f2e8cf', border: '1px solid #2f4a7a', borderRadius: 3, color: selectedArmyId ? '#2f4a7a' : '#7d6c55', cursor: selectedArmyId ? 'pointer' : 'not-allowed', fontSize: 11 }}>駐守</button>
             </div>
           </div>
 
@@ -154,10 +154,10 @@ export function PassPanel({ passId }: { passId: string }) {
             disabled={!canRepair}
             style={{
               padding: '8px 12px',
-              background: canRepair ? '#2d4a5a' : '#1a1a2e',
-              border: '1px solid #4a6a8a',
+              background: canRepair ? '#d9e2e6' : '#f2e8cf',
+              border: '1px solid #2f4a7a',
               borderRadius: 4,
-              color: canRepair ? '#6aa4ca' : '#555',
+              color: canRepair ? '#2f4a7a' : '#7d6c55',
               cursor: canRepair ? 'pointer' : 'not-allowed',
               fontSize: 12,
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -170,10 +170,10 @@ export function PassPanel({ passId }: { passId: string }) {
             disabled={!canUpgrade}
             style={{
               padding: '8px 12px',
-              background: canUpgrade ? '#5a4a2d' : '#1a1a2e',
-              border: '1px solid #8a7a4a',
+              background: canUpgrade ? '#e3cf9c' : '#f2e8cf',
+              border: '1px solid #8a6a44',
               borderRadius: 4,
-              color: canUpgrade ? '#caa46a' : '#555',
+              color: canUpgrade ? '#7a5216' : '#7d6c55',
               cursor: canUpgrade ? 'pointer' : 'not-allowed',
               fontSize: 12,
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -185,9 +185,9 @@ export function PassPanel({ passId }: { passId: string }) {
       )}
 
       {!isPlayerPass && (
-        <div style={{ color: '#8a8070', fontSize: 11, textAlign: 'center', padding: '8px 0' }}>
+        <div style={{ color: '#5a4a36', fontSize: 11, textAlign: 'center', padding: '8px 0' }}>
           此關隘由 {faction?.name} 駐守
-          {pass.garrison > 0 && <div style={{ marginTop: 4, color: '#e44' }}>駐軍 {Math.floor(pass.garrison).toLocaleString()}</div>}
+          {pass.garrison > 0 && <div style={{ marginTop: 4, color: '#a8362a' }}>駐軍 {Math.floor(pass.garrison).toLocaleString()}</div>}
         </div>
       )}
     </div>

@@ -14,37 +14,37 @@ export function FarmPanel({ farmId }: { farmId: string }) {
   return (
     <div style={{
       position: 'absolute',
-      right: 20,
-      top: 70,
+      right: 96,
+      top: 96,
       width: 240,
-      background: 'rgba(10,10,20,0.95)',
-      border: '1px solid #4a7c3a',
+      background: '#f2e8cf',
+      border: '1px solid #4e7a45',
       borderRadius: 8,
       padding: 16,
       zIndex: 50,
-      backdropFilter: 'blur(8px)',
+      backdropFilter: 'none',
       fontFamily: "'Noto Serif TC', 'STKaiti', 'KaiTi', serif",
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <h3 style={{ color: '#7cc472', fontSize: 16, fontWeight: 'bold', margin: 0 }}>
+        <h3 style={{ color: '#3f6b35', fontSize: 16, fontWeight: 'bold', margin: 0 }}>
           農田
         </h3>
         <button
           onClick={() => dispatch({ type: 'SELECT_FARM', farmId: null })}
-          style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 18 }}
+          style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 18 }}
         >
           ✕
         </button>
       </div>
 
-      <div style={{ marginBottom: 10, fontSize: 12, color: '#c4b89a' }}>
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#7a5216' }}>
         所屬：<span style={{ color: faction?.color }}>{faction?.name}</span>
       </div>
 
-      <div style={{ background: '#1a1a2e', padding: 8, borderRadius: 4, marginBottom: 12 }}>
-        <div style={{ color: '#8a8070', fontSize: 10 }}>等級</div>
-        <div style={{ color: '#e8d5b7', fontSize: 14, fontWeight: 'bold' }}>Lv. {farm.level}</div>
-        <div style={{ color: '#d4a85a', fontSize: 12, marginTop: 4 }}>
+      <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4, marginBottom: 12 }}>
+        <div style={{ color: '#5a4a36', fontSize: 10 }}>等級</div>
+        <div style={{ color: '#7a5216', fontSize: 14, fontWeight: 'bold' }}>Lv. {farm.level}</div>
+        <div style={{ color: '#7a5216', fontSize: 12, marginTop: 4 }}>
           產出：+{farm.production}/月 糧草
         </div>
       </div>
@@ -56,10 +56,10 @@ export function FarmPanel({ farmId }: { farmId: string }) {
           style={{
             width: '100%',
             padding: '8px 12px',
-            background: canUpgrade ? '#2d5a27' : '#1a1a2e',
-            border: '1px solid #4a8a44',
+            background: canUpgrade ? '#dde6cf' : '#f2e8cf',
+            border: '1px solid #4e7a45',
             borderRadius: 4,
-            color: canUpgrade ? '#7cc472' : '#555',
+            color: canUpgrade ? '#3f6b35' : '#7d6c55',
             cursor: canUpgrade ? 'pointer' : 'not-allowed',
             fontSize: 13,
           }}

@@ -76,12 +76,19 @@ describe('PolicyDetailDialog 政策詳情視窗', () => {
 describe('CapitalPanel 都城分組與政策樹互動', () => {
   it('實際渲染三組機構入口與稷府精簡功能說明，且不再顯示評比規則', () => {
     gameContextMock.current = { state: buildCapitalTestState('jifu'), dispatch: vi.fn() };
-    render(<CapitalPanel />);
+    const desktop = render(<CapitalPanel />);
 
-    expect(screen.getAllByText('朝堂')).toHaveLength(2);
-    expect(screen.getAllByText('政策律令')).toHaveLength(2);
-    expect(screen.getByText('內閣')).toBeTruthy();
+    const crumb = desktop.container.querySelector('.capital-crumb')!;
+    expect(crumb.textContent).toContain('內閣');
+    expect(crumb.textContent).toContain('稷府');
     expect(screen.getByText(/稷府掌列國國情、邦交與霸主關係/)).toBeTruthy();
+    desktop.unmount();
+
+    const mobileView = render(<CapitalPanel mobile />);
+    expect(within(mobileView.container).getAllByText('朝堂').length).toBeGreaterThan(0);
+    const tabbar = mobileView.container.querySelector('.mobile-capital-tabbar')!;
+    expect(tabbar.textContent).toContain('政策');
+    expect(tabbar.textContent).toContain('稷府');
     expect(screen.queryByText(/AI國家/)).toBeNull();
     expect(screen.queryByText(/有效城池/)).toBeNull();
   });

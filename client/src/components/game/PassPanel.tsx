@@ -20,7 +20,8 @@ export function PassPanel({ passId }: { passId: string }) {
     playerFaction.troops >= GAME_CONSTANTS.PASS_REPAIR_COST_TROOPS &&
     playerFaction.food >= GAME_CONSTANTS.PASS_REPAIR_COST_FOOD;
 
-  const canUpgrade = isPlayerPass && playerFaction &&
+  const atMaxLevel = (pass.level || 1) >= GAME_CONSTANTS.MAX_PASS_LEVEL;
+  const canUpgrade = isPlayerPass && playerFaction && !atMaxLevel &&
     playerFaction.troops >= GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS &&
     playerFaction.food >= GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD;
 
@@ -29,8 +30,11 @@ export function PassPanel({ passId }: { passId: string }) {
 
   const garrisonAmount = parseInt(garrisonInput) || 0;
   const canSendGarrison = isPlayerPass && playerFaction && garrisonAmount > 0 && garrisonAmount <= playerFaction.troops;
-  const eligibleArmies = Object.values(state.armies).filter((army) => army.factionId === state.playerFactionId && !army.isMoving && !army.isTraining && army.troops > 0);
-  const stationedArmy = pass.stationedArmyId ? state.armies[pass.stationedArmyId] : undefined;
+  const eligibleArmies = Object.values(state.armies).filter((army) => army.factionId === state.playerFactionId && !army.isMoving && !army.isTraining && army.troops > 0 && (army.stationedAt === pass.from || army.stationedAt === pass.to));
+  const stationedCandidate = pass.stationedArmyId ? state.armies[pass.stationedArmyId] : undefined;
+  const stationedArmy = stationedCandidate?.stationedAt === pass.id ? stationedCandidate : undefined;
+  const underAssault = Object.values(state.battles).some((battle) => battle.targetPassId === pass.id);
+  const canWithdraw = isPlayerPass && garrisonAmount > 0 && garrisonAmount <= Math.floor(pass.garrison || 0) && !underAssault;
 
   const durabilityRatio = pass.durability / pass.maxDurability;
 
@@ -135,14 +139,37 @@ export function PassPanel({ passId }: { passId: string }) {
               >
                 駐守
               </button>
+              <button
+                onClick={() => {
+                  if (canWithdraw) {
+                    dispatch({ type: 'WITHDRAW_PASS_GARRISON', passId, troops: garrisonAmount });
+                    setGarrisonInput('');
+                  }
+                }}
+                disabled={!canWithdraw}
+                title={underAssault ? '攻關期間不可撤兵' : '撤回至兵源'}
+                style={{
+                  padding: '4px 10px',
+                  background: '#f2e8cf',
+                  border: '1px solid #8a6a44',
+                  borderRadius: 3,
+                  color: canWithdraw ? '#7a5216' : '#7d6c55',
+                  cursor: canWithdraw ? 'pointer' : 'not-allowed',
+                  fontSize: 11,
+                  fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+                }}
+              >
+                撤回
+              </button>
             </div>
+            <div style={{ color: '#7d6c55', fontSize: 10, marginTop: 4, lineHeight: 1.5 }}>敵軍須先破關才能通過。守軍越多、關隘等級越高，攻方折損越重。</div>
           </div>
 
           <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4 }}>
             <div style={{ color: '#5a4a36', fontSize: 10, marginBottom: 4 }}>中央軍駐守</div>
             <div style={{ display: 'flex', gap: 4 }}>
               <select value={selectedArmyId} onChange={(event) => setSelectedArmyId(event.target.value)} style={{ flex: 1, minWidth: 0, background: '#f2e8cf', border: '1px solid rgba(138,106,68,0.55)', borderRadius: 3, color: '#7a5216', fontSize: 11, padding: '4px' }}>
-                <option value="">選擇中央軍</option>
+                <option value="">{eligibleArmies.length ? '選擇中央軍' : '需先駐於關隘兩側城池'}</option>
                 {eligibleArmies.map((army) => <option key={army.id} value={army.id}>{army.name}（{Math.floor(army.troops).toLocaleString()}）</option>)}
               </select>
               <button disabled={!selectedArmyId} onClick={() => { if (selectedArmyId) { dispatch({ type: 'STATION_ARMY_AT_PASS', passId, armyId: selectedArmyId }); setSelectedArmyId(''); } }} style={{ padding: '4px 8px', background: selectedArmyId ? '#d9e2e6' : '#f2e8cf', border: '1px solid #2f4a7a', borderRadius: 3, color: selectedArmyId ? '#2f4a7a' : '#7d6c55', cursor: selectedArmyId ? 'pointer' : 'not-allowed', fontSize: 11 }}>駐守</button>
@@ -179,7 +206,7 @@ export function PassPanel({ passId }: { passId: string }) {
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
             }}
           >
-            升級 (兵{GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS} + 糧{GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD})
+            {atMaxLevel ? `已達最高等級 (Lv.${GAME_CONSTANTS.MAX_PASS_LEVEL})` : `升級 (兵${GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS} + 糧${GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD})`}
           </button>
         </div>
       )}

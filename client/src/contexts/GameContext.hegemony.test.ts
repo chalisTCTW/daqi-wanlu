@@ -290,7 +290,7 @@ describe('Phase 42 霸主、國力與邦屬機制', () => {
     const report = resolved.logs.at(-1)!;
 
     expect(resolved.passes.pass.factionId).toBe('attacker');
-    expect(resolved.passes.pass.durability).toBe(100);
+    expect(resolved.passes.pass.durability).toBe(30);
     expect(report.text).toBe('大祁的高月關被安氏攻破！');
     expect(getWarLogColor(report, '大祁')).toBe('#a8362a');
     expect(getWarLogColor(report, '蒼狼')).toBe('#2b241b');

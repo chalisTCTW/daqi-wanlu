@@ -919,12 +919,13 @@ export const GAME_CONSTANTS = {
   ROAD_COST_TROOPS: 100,     // 消耗士兵
   // 關隘
   PASS_BASE_DURABILITY: 10000,  // 關隘耐久度
-  PASS_REPAIR_COST_TROOPS: 5000, // 修復消耗士兵
-  PASS_REPAIR_COST_FOOD: 1000,   // 修復消耗糧草
-  PASS_UPGRADE_COST_TROOPS: 2000, // 升級消耗士兵
-  PASS_UPGRADE_COST_FOOD: 500,    // 升級消耗糧草
-  PASS_NEW_COST_TROOPS: 5000,     // 新增關隘消耗士兵
-  PASS_NEW_COST_FOOD: 1000,      // 新增關隘消耗糧草
+  PASS_REPAIR_COST_TROOPS: 500, // 修復消耗士兵
+  PASS_REPAIR_COST_FOOD: 1500,   // 修復消耗糧草
+  PASS_UPGRADE_COST_TROOPS: 500, // 升級消耗士兵
+  PASS_UPGRADE_COST_FOOD: 2000,    // 升級消耗糧草
+  MAX_PASS_LEVEL: 5,
+  PASS_NEW_COST_TROOPS: 1000,     // 新增關隘消耗士兵
+  PASS_NEW_COST_FOOD: 3000,      // 新增關隘消耗糧草
   // 外交
   ALLIANCE_COST: 5000,        // 結盟消耗糧草
   BREAK_COST: 5000,           // 斷交消耗糧草

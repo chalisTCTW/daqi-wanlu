@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, CITY_SIZE, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
+import { getPassOnEdge, passRuleFor, type PassRule } from '../lib/passes';
+export { getPassOnEdge, passRuleFor, type PassRule } from '../lib/passes';
 import { ECONOMY, STABILITY, WEARINESS, cityUpgradeCost, cityUpgradeSeconds, corveeStabilityPerMonth, distributePopulation, farmUpgradeCost, foodStabilityFactor, levelForPopulation, mobilizationCap, monthlyGrowth, monthlyRecruitLimit, planInitialFarms, populationCapacity, stabilityFactor, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs, migrateLegacyDeadline, migrateLegacyTimestamp } from '../lib/gameClock';
 import { getCodexEntry } from '../lib/characterCodex';
@@ -938,7 +940,8 @@ export type GameAction =
   | { type: 'REPAIR_PASS'; passId: string }
   | { type: 'UPGRADE_PASS'; passId: string }
   | { type: 'BUILD_PASS'; from: string; to: string }
-  | { type: 'GARRISON_PASS'; passId: string; troops: number }
+  | { type: 'GARRISON_PASS'; passId: string; troops: number; factionId?: string }
+  | { type: 'WITHDRAW_PASS_GARRISON'; passId: string; troops: number }
   | { type: 'STATION_ARMY_AT_PASS'; passId: string; armyId: string }
   | { type: 'DECLARE_WAR'; fromFaction: string; toFaction: string; ministerId?: string }
   | { type: 'START_WAR_DIPLOMACY'; fromFaction: string; toFaction: string; ministerId?: string }
@@ -1984,13 +1987,29 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       return buildPass(state, action.from, action.to);
     }
     case 'GARRISON_PASS': {
-      return garrisonPass(state, action.passId, action.troops);
+      return garrisonPass(state, action.passId, action.troops, action.factionId);
+    }
+    case 'WITHDRAW_PASS_GARRISON': {
+      const pass = state.passes[action.passId];
+      const faction = pass ? state.factions[pass.factionId] : undefined;
+      if (!pass || !faction || pass.factionId !== state.playerFactionId) return state;
+      if (Object.values(state.battles).some((battle) => battle.targetPassId === pass.id)) return state;
+      const amount = Math.min(Math.floor(action.troops), Math.floor(pass.garrison || 0));
+      if (amount <= 0) return state;
+      return {
+        ...state,
+        factions: { ...state.factions, [faction.id]: { ...faction, troops: faction.troops + amount } },
+        passes: { ...state.passes, [pass.id]: { ...pass, garrison: (pass.garrison || 0) - amount } },
+        logs: [...state.logs.slice(-50), { id: `log-${Date.now()}-${Math.random()}`, text: `自${pass.name}撤回 ${amount} 兵馬`, time: Date.now(), type: 'build' }],
+      };
     }
     case 'STATION_ARMY_AT_PASS': {
       const pass = state.passes[action.passId];
       const army = state.armies[action.armyId];
       if (!pass || !army || pass.factionId !== army.factionId || army.isMoving || army.isTraining || army.troops <= 0) return state;
       if (Object.values(state.battles).some(battle => battle.armyId === army.id && battle.status !== 'retreating')) return state;
+      if (army.stationedAt !== pass.from && army.stationedAt !== pass.to) return state;
+      if (pass.stationedArmyId && pass.stationedArmyId !== army.id && state.armies[pass.stationedArmyId]?.stationedAt === pass.id) return state;
       return {
         ...state,
         passes: { ...state.passes, [pass.id]: { ...pass, stationedArmyId: army.id } },
@@ -2597,7 +2616,10 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       const armyFaction = workingState.factions[army2.factionId];
       const canGarrisonAlliedCity = Boolean(city && armyFaction?.allies.includes(city.factionId));
       if (!city || (city.factionId !== army2.factionId && !canGarrisonAlliedCity)) return workingState;
-      const fromNode = army2.stationedAt || state.factions[army2.factionId]?.capital;
+      const releasedPasses = releaseArmyFromPass(workingState, action.armyId);
+      if (releasedPasses !== workingState.passes) workingState = { ...workingState, passes: releasedPasses };
+      const deployPath = shortestFromStarts(workingState, army2, action.cityId, 'deploy');
+      const fromNode = deployPath?.[0] || army2.stationedAt || state.factions[army2.factionId]?.capital;
       if (!fromNode || fromNode === action.cityId) {
         return finishDeployment({
           ...workingState,
@@ -2609,16 +2631,14 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       }
       const faction = workingState.factions[army2.factionId];
       if (!faction) return workingState;
-      const path = findShortestPath(
-        fromNode,
-        action.cityId,
-        Object.values(workingState.roads),
-        workingState.cities,
-        army2.factionId,
-        workingState.passagePermissions,
-        faction.atWarWith || []
-      );
-      if (!path || path.length < 2) {
+      const path = deployPath;
+      if (!path) {
+        return {
+          ...state,
+          logs: [...state.logs.slice(-50), { id: `log-${Date.now()}-${Math.random()}`, text: `${army2.name}無路可達${city.name}：沿途關隘未開放通行。`, time: Date.now(), type: 'war' }],
+        };
+      }
+      if (path.length < 2) {
         return finishDeployment({
           ...workingState,
           armies: {
@@ -2774,6 +2794,44 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
 
 // ============ Game Logic Functions ============
 // BFS 最短路徑尋路：只允許經過己方城市或有借道許可的城市
+
+/** 軍隊出發點：駐守關隘的軍隊從關隘兩端擇一出發。 */
+function movementStarts(state: GameState, army: ArmyState): string[] {
+  const at = army.stationedAt;
+  const pass = at ? state.passes[at] : undefined;
+  if (pass) return [pass.from, pass.to].filter((nodeId) => state.cities[nodeId]);
+  return [at || army.marchPath[army.marchStep] || state.factions[army.factionId]?.capital].filter(Boolean) as string[];
+}
+
+function shortestFromStarts(state: GameState, army: ArmyState, to: string, mode: 'attack' | 'deploy'): string[] | null {
+  const faction = state.factions[army.factionId];
+  if (!faction) return null;
+  let best: string[] | null = null;
+  for (const start of movementStarts(state, army)) {
+    const path = findShortestPath(start, to, Object.values(state.roads), state.cities, army.factionId, state.passagePermissions, faction.atWarWith || [], (pass) => passRuleFor(state, army.factionId, pass, mode), state.passes);
+    if (path && (!best || path.length < best.length)) best = path;
+  }
+  return best;
+}
+
+function releaseArmyFromPass(state: GameState, armyId: string): Record<string, PassState> {
+  let changed = false;
+  const passes = Object.fromEntries(Object.entries(state.passes).map(([id, pass]) => {
+    if (pass.stationedArmyId !== armyId) return [id, pass];
+    changed = true;
+    return [id, { ...pass, stationedArmyId: undefined }];
+  }));
+  return changed ? passes : state.passes;
+}
+
+export const PASS_COMBAT = {
+  ATTACK_DURABILITY_PER_TROOP: 0.02,
+  DEFENDER_WEIGHT: 3,
+  DEFENDER_KILL_RATE: 0.01,
+  ATTACKER_KILL_RATE: 0.002,
+  LEVEL_BONUS: 0.25,
+} as const;
+
 export function findShortestPath(
   from: string,
   to: string,
@@ -2781,7 +2839,9 @@ export function findShortestPath(
   cities: Record<string, CityState>,
   playerFactionId: string,
   passagePermissions: Record<string, string[]>,
-  atWarWith: string[]
+  atWarWith: string[],
+  passRule?: (pass: PassState) => PassRule,
+  passes?: Record<string, PassState>
 ): string[] | null {
   if (from === to) return [from];
   // 建立鄰接表
@@ -2812,6 +2872,8 @@ export function findShortestPath(
     const neighbors = adj[current] || [];
     for (const next of neighbors) {
       if (visited.has(next)) continue;
+      const edgePass = passRule ? getPassOnEdge(passes, current, next) : undefined;
+      if (edgePass && passRule!(edgePass) === 'blocked') continue;
       // 檢查是否可以經過此城市
       const city = cities[next];
       if (next !== to && city) {
@@ -2891,8 +2953,31 @@ function createCityRebellion(state: GameState, factionId: string, cityId: string
 }
 
 /** 每月經濟結算：厭戰、穩定度、人口、徵兵、逃兵與民變。 */
+function settlePassOwnership(state: GameState): void {
+  const contested = new Set(Object.values(state.battles).map((battle) => battle.targetPassId).filter(Boolean));
+  for (const pass of Object.values(state.passes || {})) {
+    let next = pass;
+    const stationed = pass.stationedArmyId ? state.armies[pass.stationedArmyId] : undefined;
+    if (pass.stationedArmyId && (!stationed || stationed.stationedAt !== pass.id || stationed.factionId !== pass.factionId)) {
+      next = { ...next, stationedArmyId: undefined };
+    }
+    const fromOwner = state.cities[pass.from]?.factionId;
+    const toOwner = state.cities[pass.to]?.factionId;
+    if (fromOwner && fromOwner === toOwner && fromOwner !== pass.factionId && state.factions[fromOwner] && !contested.has(pass.id)) {
+      const oldOwner = state.factions[pass.factionId];
+      if (oldOwner && pass.garrison > 0) state.factions[pass.factionId] = { ...oldOwner, troops: oldOwner.troops + Math.floor(pass.garrison) };
+      const leaving = next.stationedArmyId ? state.armies[next.stationedArmyId] : undefined;
+      if (leaving) state.armies[leaving.id] = { ...leaving, stationedAt: oldOwner?.capital || leaving.stationedAt };
+      next = { ...next, factionId: fromOwner, garrison: 0, stationedArmyId: undefined };
+      state.logs = [...state.logs.slice(-50), { id: `log-${Date.now()}-${Math.random()}`, text: `${pass.name}兩側皆歸${state.factions[fromOwner].name}，關隘隨之易手。`, time: Date.now(), type: 'war' }];
+    }
+    if (next !== pass) state.passes[pass.id] = next;
+  }
+}
+
 export function settleEconomyMonth(state: GameState): GameState {
   const monthIndex = Math.floor(state.elapsedSeconds / GAME_CONSTANTS.TIME_PER_MONTH);
+  settlePassOwnership(state);
   const farmProductionByCity = getFarmProductionByCity(state);
   const besieged = new Set(
     Object.values(state.battles)
@@ -4751,6 +4836,19 @@ function processBattleTick(
         }
       }
     }
+    if (newBattle.status === 'marching' && !battle.isDeployment && !battle.isReinforcement && newBattle.progress === 0 && newBattle.currentStep < newBattle.path.length - 1) {
+      const blocking = getPassOnEdge(newState.passes, newBattle.path[newBattle.currentStep], newBattle.path[newBattle.currentStep + 1]);
+      if (blocking && passRuleFor(newState, battle.attackerFaction, blocking, 'attack') === 'siege') {
+        newBattle.status = 'attacking';
+        newBattle.targetPassId = blocking.id;
+        newState.logs = [...newState.logs.slice(-50), {
+          id: `log-${Date.now()}-${Math.random()}`,
+          text: `${newState.factions[battle.attackerFaction]?.name || '攻方'}${army?.name || '軍隊'}受阻於${blocking.name}，開始攻關。`,
+          time: Date.now(),
+          type: 'war',
+        }];
+      }
+    }
     newState.battles[battleId] = newBattle;
     if (army) {
       newState.armies[battle.armyId] = {
@@ -4813,43 +4911,82 @@ function processBattleTick(
     }
   } else if (battle.status === 'attacking' || battle.currentStep >= battle.path.length - 1) {
     if (targetPass && battle.targetPassId) {
-      const passArmy = targetPass.stationedArmyId ? newState.armies[targetPass.stationedArmyId] : undefined;
-      const effectiveGarrison = (targetPass.garrison ?? 0) + (passArmy?.factionId === targetPass.factionId ? passArmy.troops : 0);
-      const damage = Math.max(1, battle.troops * deltaSeconds * 0.5 - effectiveGarrison * deltaSeconds * 0.02);
-      const newDurability = targetPass.durability - damage;
-      if (newDurability <= 0) {
-        // 關隘為無人口、無糧草的據點；攻破後與城池同樣易主並重置防務。
+      const stationed = targetPass.stationedArmyId ? newState.armies[targetPass.stationedArmyId] : undefined;
+      const passArmy = stationed && stationed.factionId === targetPass.factionId && stationed.stationedAt === targetPass.id && !stationed.isMoving ? stationed : undefined;
+      const garrison = Math.max(0, targetPass.garrison ?? 0);
+      const defenders = garrison + (passArmy?.troops || 0);
+      const levelBonus = 1 + PASS_COMBAT.LEVEL_BONUS * Math.max(0, (targetPass.level || 1) - 1);
+      const attackers = Math.max(0, battle.troops);
+      const pressure = attackers / Math.max(1, attackers + defenders * PASS_COMBAT.DEFENDER_WEIGHT * levelBonus);
+      const durabilityDamage = attackers * PASS_COMBAT.ATTACK_DURABILITY_PER_TROOP * pressure * deltaSeconds;
+      const attackerLoss = Math.min(attackers, defenders * PASS_COMBAT.DEFENDER_KILL_RATE * levelBonus * deltaSeconds);
+      const defenderLoss = Math.min(defenders, attackers * PASS_COMBAT.ATTACKER_KILL_RATE * deltaSeconds);
+      const garrisonLoss = defenders > 0 ? defenderLoss * (garrison / defenders) : 0;
+      const armyLoss = defenderLoss - garrisonLoss;
+      const attackerFactionState = newState.factions[battle.attackerFaction];
+      const defenderFactionState = newState.factions[targetPass.factionId];
+      if (attackerFactionState?.warStats?.[targetPass.factionId]) {
+        attackerFactionState.warStats[targetPass.factionId]!.totalTroopsLost += attackerLoss;
+      }
+      if (defenderFactionState?.warStats?.[battle.attackerFaction]) {
+        defenderFactionState.warStats[battle.attackerFaction]!.totalTroopsLost += defenderLoss;
+      }
+      if (passArmy && armyLoss > 0) {
+        const remaining = Math.max(0, passArmy.troops - armyLoss);
+        newState.armies[passArmy.id] = { ...passArmy, troops: remaining, unitComposition: getScaledComposition(passArmy, remaining) };
+      }
+      const remainingAttackers = attackers - attackerLoss;
+      const newDurability = targetPass.durability - durabilityDamage;
+      if (remainingAttackers < 1) {
+        newState.passes[battle.targetPassId] = { ...targetPass, durability: Math.max(1, newDurability), garrison: Math.max(0, garrison - garrisonLoss) };
+        battlesToRemove.push(battleId);
+        if (army) {
+          const home = battle.path[Math.max(0, battle.currentStep)];
+          newState.armies[battle.armyId] = { ...army, isMoving: false, marchPath: [], stationedAt: newState.cities[home]?.factionId === army.factionId ? home : newState.factions[army.factionId]?.capital };
+        }
+        newState.logs = [...newState.logs.slice(-50), {
+          id: `log-${Date.now()}-${Math.random()}`,
+          text: `${defenderFactionState?.name || '守方'}據守${targetPass.name}，${attackerFactionState?.name || '攻方'}${army?.name || '軍隊'}攻關潰敗。`,
+          time: Date.now(),
+          type: 'war',
+        }];
+      } else if (newDurability <= 0) {
         const retreatNode = [targetPass.from, targetPass.to].find((nodeId) => newState.cities[nodeId]?.factionId === targetPass.factionId)
           || newState.factions[targetPass.factionId]?.capital;
-        if (passArmy && passArmy.factionId === targetPass.factionId) {
-          newState.armies[passArmy.id] = { ...passArmy, stationedAt: retreatNode, isMoving: false, marchPath: [] };
+        const survivingArmy = passArmy ? newState.armies[passArmy.id] : undefined;
+        if (survivingArmy) {
+          newState.armies[survivingArmy.id] = { ...survivingArmy, stationedAt: retreatNode, isMoving: false, marchPath: [] };
+        }
+        if (defenderFactionState) {
+          newState.factions[targetPass.factionId] = { ...defenderFactionState, troops: defenderFactionState.troops + Math.max(0, Math.floor(garrison - garrisonLoss)) };
         }
         newState.passes[battle.targetPassId] = {
           ...targetPass,
           factionId: battle.attackerFaction,
-          durability: targetPass.maxDurability ?? 0,
+          durability: Math.round((targetPass.maxDurability ?? GAME_CONSTANTS.PASS_BASE_DURABILITY) * 0.3),
           garrison: 0,
           stationedArmyId: undefined,
         };
-        battlesToRemove.push(battleId);
-        if (battle.armyId && newState.armies[battle.armyId]) {
-          newState.armies[battle.armyId] = {
-            ...newState.armies[battle.armyId],
-            troops: newState.armies[battle.armyId].troops + battle.troops,
-            isMoving: false,
-            marchPath: [],
-          };
-        }
         newState.logs = [...newState.logs.slice(-50), {
           id: `log-${Date.now()}-${Math.random()}`,
-          text: formatPassBreachLog(
-            newState.factions[targetPass.factionId]?.name || '守方',
-            targetPass.name,
-            newState.factions[battle.attackerFaction]?.name || '攻方'
-          ),
+          text: formatPassBreachLog(defenderFactionState?.name || '守方', targetPass.name, attackerFactionState?.name || '攻方'),
           time: Date.now(),
           type: 'war',
         }];
+        const continues = battle.currentStep < battle.path.length - 1 && Boolean(targetCity) && battle.targetNodeId !== battle.targetPassId;
+        if (continues) {
+          newState.battles[battleId] = { ...battle, troops: remainingAttackers, status: 'marching', targetPassId: undefined, progress: 0 };
+        } else {
+          battlesToRemove.push(battleId);
+          if (battle.armyId && newState.armies[battle.armyId]) {
+            newState.armies[battle.armyId] = {
+              ...newState.armies[battle.armyId],
+              troops: newState.armies[battle.armyId].troops + remainingAttackers,
+              isMoving: false,
+              marchPath: [],
+            };
+          }
+        }
         if (battle.attackerFaction === newState.playerFactionId || targetPass.factionId === newState.playerFactionId) {
           newState.pendingSiegeResultNotification = {
             outcome: 'victory',
@@ -4862,8 +4999,8 @@ function processBattleTick(
           newState.phase = 'paused';
         }
       } else {
-        newState.passes[battle.targetPassId] = { ...targetPass, durability: newDurability };
-        newState.battles[battleId] = { ...battle, progress: battle.progress + (100 / 10) * deltaSeconds };
+        newState.passes[battle.targetPassId] = { ...targetPass, durability: newDurability, garrison: Math.max(0, garrison - garrisonLoss) };
+        newState.battles[battleId] = { ...battle, troops: remainingAttackers, progress: battle.progress + (100 / 10) * deltaSeconds };
       }
     } else if (targetCity) {
       let effectiveDurability = targetCity.durability;
@@ -5475,6 +5612,7 @@ function upgradePass(state: GameState, passId: string): GameState {
   const faction = state.factions[pass.factionId];
   if (!faction) return state;
   if (faction.troops < GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS || faction.food < GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD) return state;
+  if ((pass.level || 1) >= GAME_CONSTANTS.MAX_PASS_LEVEL) return state;
 
   const newMaxDurability = pass.maxDurability * 2;
 
@@ -5556,12 +5694,14 @@ function buildPass(state: GameState, from: string, to: string): GameState {
   };
 }
 
-function garrisonPass(state: GameState, passId: string, troops: number): GameState {
+function garrisonPass(state: GameState, passId: string, troops: number, factionId?: string): GameState {
   const pass = state.passes[passId];
   if (!pass) return state;
-  const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
+  const actorId = factionId || state.playerFactionId;
+  const playerFaction = actorId ? state.factions[actorId] : null;
   if (!playerFaction) return state;
-  if (pass.factionId !== playerFaction.id) return state; // Can only garrison own passes
+  if (pass.factionId !== playerFaction.id) return state;
+  troops = Math.floor(troops);
   if (troops <= 0 || playerFaction.troops < troops) return state;
 
   return {
@@ -6125,16 +6265,7 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
   const attackerFaction = state.factions[army.factionId];
   if (!attackerFaction || !attackerFaction.atWarWith.includes(targetFactionId)) return state;
   // 使用 BFS 尋路：從軍隊當前位置到目標城市
-  const startPos = army.stationedAt || army.marchPath[army.marchStep] || attackerFaction.capital;
-  const computedPath = findShortestPath(
-    startPos,
-    targetNodeId,
-    Object.values(state.roads),
-    state.cities,
-    army.factionId,
-    state.passagePermissions,
-    attackerFaction.atWarWith
-  );
+  const computedPath = shortestFromStarts(state, army, targetNodeId, 'attack');
   if (!computedPath || computedPath.length < 2) {
     // 無法找到路徑，使用原始 path 作為備用
     return state;
@@ -6182,6 +6313,11 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     defenseTactics: [],
     status: finalPath.length > 1 ? 'marching' : 'attacking',
   };
+  const firstPass = finalPath.length > 1 ? getPassOnEdge(state.passes, finalPath[0], finalPath[1]) : undefined;
+  if (firstPass && passRuleFor(state, attackerFaction.id, firstPass, 'attack') === 'siege') {
+    newBattle.status = 'attacking';
+    newBattle.targetPassId = firstPass.id;
+  }
 
   return {
     ...state,
@@ -6192,7 +6328,8 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
         food: attackerFaction.food - attackFoodCost,
       },
     },
-    armies: updatedArmies,
+    armies: { ...updatedArmies, [armyId]: { ...updatedArmies[armyId], stationedAt: finalPath[0] } },
+    passes: releaseArmyFromPass(state, armyId),
     battles: {
       ...state.battles,
       [battleId]: newBattle,

@@ -1166,7 +1166,10 @@ export default function GameMap() {
               .forEach((army) => { const list = groups.get(army.stationedAt!) || []; list.push(army); groups.set(army.stationedAt!, list); });
             const factionColor = state.playerFactionId ? mapColorFor(state.playerFactionId, state.factions[state.playerFactionId]?.color) : '#2f4a7a';
             return Array.from(groups.entries()).map(([nodeId, armies]) => {
-              const node = DISPLAY_NODES[nodeId];
+              const stationPass = state.passes[nodeId];
+              const node = DISPLAY_NODES[nodeId] || (stationPass && DISPLAY_NODES[stationPass.from] && DISPLAY_NODES[stationPass.to]
+                ? { x: (DISPLAY_NODES[stationPass.from].x + DISPLAY_NODES[stationPass.to].x) / 2, y: (DISPLAY_NODES[stationPass.from].y + DISPLAY_NODES[stationPass.to].y) / 2 }
+                : undefined);
               if (!node) return null;
               const total = armies.reduce((sum, army) => sum + army.troops, 0);
               const open = mobileArmyGroup === nodeId;
@@ -1177,7 +1180,7 @@ export default function GameMap() {
                     className={`mobile-army-flag${hasSelected || open ? ' is-active' : ''}`}
                     style={{ '--flag-color': factionColor } as CSSProperties}
                     aria-expanded={open}
-                    aria-label={armies.length === 1 ? `選取${armies[0].name}` : `${state.cities[nodeId]?.name || ''}駐軍 ${armies.length} 支`}
+                    aria-label={armies.length === 1 ? `選取${armies[0].name}` : `${state.cities[nodeId]?.name || stationPass?.name || ''}駐軍 ${armies.length} 支`}
                     onClick={(event) => {
                       event.stopPropagation();
                       if (armies.length === 1) {

@@ -81,14 +81,27 @@ describe('Phase 49 行軍與外交共用規則', () => {
   it.each([
     ['一般城池', false],
     ['敵國首都', true],
-  ])('%s即使鄰接關隘也應啟動城市攻城，且計謀須待正式攻城後才可選用', (_scenario, targetIsCapital) => {
+  ])('進攻%s時，路上的敵方關隘須先攻破，破關後續行攻城', (_scenario, targetIsCapital) => {
     const attacked = reducer(makeAttackState(targetIsCapital), {
       type: 'ATTACK', targetNodeId: 'enemyHome', troops: 5000, path: ['home', 'enemyHome'], armyId: 'army', tactics: ['火攻'],
     });
     const battle = Object.values(attacked.battles)[0];
 
-    expect(battle).toMatchObject({ targetNodeId: 'enemyHome', armyId: 'army', status: 'marching', tactics: [] });
-    expect((battle as { targetPassId?: string }).targetPassId).toBeUndefined();
+    expect(battle).toMatchObject({ targetNodeId: 'enemyHome', armyId: 'army', status: 'attacking', targetPassId: 'borderPass', tactics: [] });
     expect(attacked.armies.army.isMoving).toBe(true);
+
+    const weakened = { ...attacked, passes: { ...attacked.passes, borderPass: { ...attacked.passes.borderPass, durability: 1, maxDurability: 10000, garrison: 0 } } };
+    const breached = reducer(weakened, { type: 'TICK', deltaSeconds: 1 });
+    const continuing = Object.values(breached.battles)[0];
+    expect(breached.passes.borderPass.factionId).toBe('player');
+    expect(continuing).toMatchObject({ targetNodeId: 'enemyHome', status: 'marching' });
+    expect(continuing.targetPassId).toBeUndefined();
+  });
+
+  it('中立政權的關隘沒有借道許可時不可通過', () => {
+    const state = makeAttackState(false);
+    const neutral = { ...state, passes: { borderPass: { ...state.passes.borderPass, factionId: 'neutral' } } };
+    const attacked = reducer(neutral, { type: 'ATTACK', targetNodeId: 'enemyHome', troops: 5000, path: ['home', 'enemyHome'], armyId: 'army' });
+    expect(Object.values(attacked.battles)).toHaveLength(0);
   });
 });

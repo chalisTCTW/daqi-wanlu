@@ -1,6 +1,7 @@
 import type { GameState, GameAction } from '../contexts/GameContext';
 import { WEARINESS, cityUpgradeCost, farmUpgradeCost, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs } from '../lib/gameClock';
+import { getPassOnEdge, passRuleFor } from '../lib/passes';
 import { MAP_NODES, GAME_CONSTANTS, ROADS, ARMY_TIERS, POLICY_TREES, TALENTS, FACTION_OFFICES, getEraConfig } from '../../../shared/gameData';
 
 function canAffordCityUpgrade(faction: { food: number; troops: number }, city: { level: number }): boolean {
@@ -141,7 +142,7 @@ function roadNeighbors(state: GameState, cityId: string): string[] {
   return Array.from(neighbors);
 }
 
-function findRoadPath(state: GameState, startId: string, destinationId: string): string[] | null {
+function findRoadPath(state: GameState, startId: string, destinationId: string, factionId?: string): string[] | null {
   if (startId === destinationId) return [startId];
   const queue: string[][] = [[startId]];
   const visited = new Set([startId]);
@@ -150,6 +151,8 @@ function findRoadPath(state: GameState, startId: string, destinationId: string):
     const current = path[path.length - 1];
     for (const neighbor of roadNeighbors(state, current)) {
       if (visited.has(neighbor)) continue;
+      const edgePass = factionId ? getPassOnEdge(state.passes, current, neighbor) : undefined;
+      if (edgePass && passRuleFor(state, factionId!, edgePass, 'attack') === 'blocked') continue;
       const nextPath = [...path, neighbor];
       if (neighbor === destinationId) return nextPath;
       visited.add(neighbor);
@@ -165,11 +168,11 @@ function selectWarObjective(state: GameState, factionId: string, enemyFactionId:
   // 近期被攻佔的敵方城池視為優先收復目標；其餘情況一律朝敵都推進。
   const recentlyConquered = Object.values(state.cities)
     .filter((city) => city.factionId === enemyFactionId && city.isConquered)
-    .map((city) => ({ city, path: findRoadPath(state, startId, city.id) }))
+    .map((city) => ({ city, path: findRoadPath(state, startId, city.id, factionId) }))
     .filter((item): item is { city: GameState['cities'][string]; path: string[] } => Boolean(item.path))
     .sort((a, b) => a.path.length - b.path.length);
   const destination = recentlyConquered[0]?.city.id || enemyFaction.capital;
-  const path = findRoadPath(state, startId, destination);
+  const path = findRoadPath(state, startId, destination, factionId);
   if (!path || path.length < 2) return null;
   return path.slice(1)
     .map((cityId) => state.cities[cityId])
@@ -450,6 +453,21 @@ export function getAIActions(state: GameState): GameAction[] {
             });
           }
         }
+      }
+    }
+
+    // === 戰時守關：與敵境相鄰的己方關隘補足駐軍 ===
+    const enemies = faction.atWarWith.filter((id) => state.factions[id]);
+    if (enemies.length > 0 && faction.troops > 1500) {
+      const frontier = Object.values(state.passes || {}).filter((pass) => {
+        if (pass.factionId !== factionId || (pass.garrison || 0) >= 3000) return false;
+        const sides = [state.cities[pass.from]?.factionId, state.cities[pass.to]?.factionId];
+        return sides.some((owner) => owner && enemies.includes(owner));
+      });
+      const pass = frontier[0];
+      if (pass) {
+        const amount = Math.floor(Math.min(3000 - (pass.garrison || 0), faction.troops * 0.5));
+        if (amount >= 500) actions.push({ type: 'GARRISON_PASS', passId: pass.id, troops: amount, factionId });
       }
     }
 

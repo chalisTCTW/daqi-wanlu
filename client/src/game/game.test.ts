@@ -231,19 +231,20 @@ describe('Pass/Barrier Rules', () => {
     expect(GAME_CONSTANTS.PASS_BASE_DURABILITY).toBe(10000);
   });
 
-  it('should have pass repair cost of 5000 troops + 1000 food', () => {
-    expect(GAME_CONSTANTS.PASS_REPAIR_COST_TROOPS).toBe(5000);
-    expect(GAME_CONSTANTS.PASS_REPAIR_COST_FOOD).toBe(1000);
+  it('關隘修復以糧為主：500 兵 + 1500 糧', () => {
+    expect(GAME_CONSTANTS.PASS_REPAIR_COST_TROOPS).toBe(500);
+    expect(GAME_CONSTANTS.PASS_REPAIR_COST_FOOD).toBe(1500);
   });
 
-  it('should have pass upgrade cost of 2000 troops + 500 food', () => {
-    expect(GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS).toBe(2000);
-    expect(GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD).toBe(500);
+  it('關隘升級：500 兵 + 2000 糧，最高 5 級', () => {
+    expect(GAME_CONSTANTS.PASS_UPGRADE_COST_TROOPS).toBe(500);
+    expect(GAME_CONSTANTS.PASS_UPGRADE_COST_FOOD).toBe(2000);
+    expect(GAME_CONSTANTS.MAX_PASS_LEVEL).toBe(5);
   });
 
-  it('should have new pass cost of 5000 troops + 1000 food', () => {
-    expect(GAME_CONSTANTS.PASS_NEW_COST_TROOPS).toBe(5000);
-    expect(GAME_CONSTANTS.PASS_NEW_COST_FOOD).toBe(1000);
+  it('新建關隘：1000 兵 + 3000 糧', () => {
+    expect(GAME_CONSTANTS.PASS_NEW_COST_TROOPS).toBe(1000);
+    expect(GAME_CONSTANTS.PASS_NEW_COST_FOOD).toBe(3000);
   });
 });
 

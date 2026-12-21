@@ -519,6 +519,16 @@ export function getAIActions(state: GameState): GameAction[] {
                   path: [targetId],
                   armyId: army.id,
                   supplyMonths: faction.food > attackTroops * 8 ? 9 : 4,
+                  supportArmyIds: (() => {
+                    const target = state.cities[targetId];
+                    const needed = (target?.garrisonTroops || 0) * 3 + (target?.level || 1) * 1500;
+                    if (attackTroops >= needed) return [];
+                    const joinable = availableArmies.filter((a) => a.id !== army.id && a.stationedAt === army.stationedAt && !a.attachedTo && !a.attachment);
+                    const picked: string[] = [];
+                    let total = attackTroops;
+                    for (const a of joinable) { if (total >= needed) break; picked.push(a.id); total += a.troops; }
+                    return picked;
+                  })(),
                 });
                 break;
               }

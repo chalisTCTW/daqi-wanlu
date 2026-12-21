@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supplyFoodCost } from '../../lib/siege';
-import { useGame } from '../../contexts/GameContext';
+import { useGame, canJoinAttack } from '../../contexts/GameContext';
 import { formatK } from '../../lib/utils';
 import { GAME_CONSTANTS } from '../../../../shared/gameData';
 import { CharacterCodexPanel } from './CharacterCodexPanel';
@@ -24,6 +24,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
   const [drawer, setDrawer] = useState<DrawerName>(null);
   const [pendingCommand, setPendingCommand] = useState<'deploy' | 'attack' | 'supply' | null>(null);
   const [showCodex, setShowCodex] = useState(false);
+  const [supportIds, setSupportIds] = useState<string[]>([]);
   const [cabinetOpen, setCabinetOpen] = useState(false);
   const [confirmHome, setConfirmHome] = useState(false);
   useEffect(() => { setCabinetOpen(false); }, [state.selectedNodeId, state.selectedArmyId, drawer]);
@@ -40,7 +41,10 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
   ));
   const hostileTarget = Boolean(selectedArmy && targetCity && state.factions[selectedArmy.factionId]?.atWarWith.includes(targetCity.factionId));
   const [supplyMonths, setSupplyMonths] = useState(3);
-  const attackFoodCost = selectedArmy ? supplyFoodCost(selectedArmy.troops, supplyMonths) : 0;
+  const joinableArmies = selectedArmy ? Object.values(state.armies).filter((a) => canJoinAttack(state, selectedArmy, a)) : [];
+  const activeSupportIds = supportIds.filter((id) => joinableArmies.some((a) => a.id === id));
+  const combinedTroops = (selectedArmy?.troops || 0) + activeSupportIds.reduce((sum, id) => sum + (state.armies[id]?.troops || 0), 0);
+  const attackFoodCost = selectedArmy ? supplyFoodCost(combinedTroops, supplyMonths) : 0;
   const supplyAmount = selectedArmy && playerFaction
     ? Math.min(1000, Math.max(0, (selectedArmy.targetTroops || selectedArmy.troops) - selectedArmy.troops), playerFaction.troops)
     : 0;
@@ -84,7 +88,9 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         path: [startNode, targetCity.id],
         armyId: selectedArmy.id,
         supplyMonths,
+        supportArmyIds: activeSupportIds,
       });
+      setSupportIds([]);
       setPendingCommand(null);
       closeArmyCommand();
     }
@@ -168,7 +174,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
             <button style={actionButtonStyle} disabled={!friendlyTarget || selectedArmy.isMoving} onClick={() => setPendingCommand('deploy')}>
               駐守
             </button>
-            <button style={{ ...actionButtonStyle, color: selectedArmy.isMoving ? '#a8362a' : undefined }} disabled={!selectedArmy.isMoving} onClick={() => selectedArmy.isMoving && dispatch({ type: 'CANCEL_MARCH', armyId: selectedArmy.id })}>
+            <button style={{ ...actionButtonStyle, color: selectedArmy.isMoving ? '#a8362a' : undefined }} disabled={!selectedArmy.isMoving || Boolean(selectedArmy.attachedTo)} onClick={() => selectedArmy.isMoving && dispatch({ type: 'CANCEL_MARCH', armyId: selectedArmy.id })}>
               撤退
             </button>
             <button style={actionButtonStyle} disabled={supplyAmount <= 0 || selectedArmy.isMoving} onClick={() => setPendingCommand('supply')}>
@@ -187,6 +193,20 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
               <div><dt>部隊</dt><dd>{selectedArmy.name} · {formatK(selectedArmy.troops)} 兵 · 戰力 {selectedArmy.power}</dd></div>
               {pendingCommand !== 'supply' && targetCity && <div><dt>目的地</dt><dd>{targetCity.name} · {pendingCommand === 'attack' ? targetFaction?.name || '敵方城池' : '我方／同盟城池'}</dd></div>}
               <div><dt>{pendingCommand === 'attack' ? '糧草成本' : pendingCommand === 'supply' ? '補充兵力' : '行軍效果'}</dt><dd>{pendingCommand === 'attack' ? `${formatK(attackFoodCost)} 糧草（現有 ${formatK(playerFaction?.food || 0)}）` : pendingCommand === 'supply' ? `由預備兵補入 ${formatK(supplyAmount)} 人（現有預備兵 ${formatK(playerFaction?.troops || 0)}）。` : '部隊將依現有道路前往並駐守目標城池。'}</dd></div>
+              {pendingCommand === 'attack' && joinableArmies.length > 0 && (
+                <div>
+                  <dt>合兵</dt>
+                  <dd className="mobile-join-list">
+                    {joinableArmies.map((a) => (
+                      <label key={a.id}>
+                        <input type="checkbox" checked={activeSupportIds.includes(a.id)} onChange={(e) => setSupportIds((ids) => e.target.checked ? [...ids, a.id] : ids.filter((id) => id !== a.id))} />
+                        {a.name} · {formatK(a.troops)} 兵
+                      </label>
+                    ))}
+                    {activeSupportIds.length > 0 && <small>合計 {formatK(combinedTroops)} 兵，由{selectedArmy.name}主將統領</small>}
+                  </dd>
+                </div>
+              )}
               {pendingCommand === 'attack' && (
                 <div>
                   <dt>隨軍糧草</dt>

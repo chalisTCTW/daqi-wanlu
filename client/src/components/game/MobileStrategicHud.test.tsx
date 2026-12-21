@@ -52,6 +52,36 @@ describe('MobileStrategicHud 高風險命令確認', () => {
     attackView.unmount();
   });
 
+  it('同駐地有其他軍隊時可勾選合兵，出征帶上配屬軍', () => {
+    const dispatch = vi.fn();
+    mockUseGame.mockReturnValue({
+      dispatch,
+      state: {
+        playerFactionId: 'qi', selectedArmyId: 'q-army', phase: 'playing', gameSpeed: 1,
+        logs: [], battles: {}, activePolicies: {},
+        factions: {
+          qi: { id: 'qi', name: '大祁', color: '#315888', food: 120000, troops: 5000, cities: ['qi-city'], allies: [], atWarWith: ['an'], capital: 'qi-city' },
+          an: { id: 'an', name: '安氏', color: '#9d3a38', food: 9000, troops: 5000, cities: ['an-city'], allies: [], atWarWith: ['qi'], capital: 'an-city' },
+        },
+        cities: { 'qi-city': { id: 'qi-city', name: '倉見府', factionId: 'qi' }, 'an-city': { id: 'an-city', name: '安陽', factionId: 'an' } },
+        armies: {
+          'q-army': { id: 'q-army', name: '北軍', factionId: 'qi', troops: 2400, power: 85, stationedAt: 'qi-city', isMoving: false, unitComposition: { 步兵: 2400 } },
+          'q-west': { id: 'q-west', name: '西軍', factionId: 'qi', troops: 1600, power: 70, stationedAt: 'qi-city', isMoving: false, unitComposition: { 步兵: 1600 } },
+          'q-far': { id: 'q-far', name: '南軍', factionId: 'qi', troops: 3000, power: 70, stationedAt: 'elsewhere', isMoving: false, unitComposition: { 步兵: 3000 } },
+        },
+      },
+    });
+    const view = render(<MobileStrategicHud commandTargetId="an-city" onClearCommandTarget={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '出征' }));
+    expect(screen.getByText(/西軍/)).toBeTruthy();
+    expect(screen.queryByText(/南軍/)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByText(/合計 4\.0K 兵/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '確認並出征' }));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'ATTACK', armyId: 'q-army', supportArmyIds: ['q-west'] }));
+    view.unmount();
+  });
+
   it('友方目的地可直接移動與駐守，行軍中可直接撤退', () => {
     const dispatch = vi.fn();
     mockUseGame.mockReturnValue({

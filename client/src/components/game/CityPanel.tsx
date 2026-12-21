@@ -1,4 +1,4 @@
-import { useGame, SIEGE_TACTICS, DEFENSE_TACTICS } from '../../contexts/GameContext';
+import { useGame, SIEGE_TACTICS, DEFENSE_TACTICS, canJoinAttack } from '../../contexts/GameContext';
 import { GAME_CONSTANTS, getEraTalents, MAP_NODES, FACTION_UNITS } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
 import { SiegeControls } from './SiegeControls';
@@ -71,6 +71,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
   const [selectedArmyId, setSelectedArmyId] = useState<string | null>(null);
   const [showAttackUI, setShowAttackUI] = useState(false);
   const [supplyMonths, setSupplyMonths] = useState(3);
+  const [supportIds, setSupportIds] = useState<string[]>([]);
   const [selectedReinforceArmyId, setSelectedReinforceArmyId] = useState<string | null>(null);
   const defenseTactics = [...DEFENSE_TACTICS];
   const selectedArmy = selectedArmyId ? state.armies[selectedArmyId] : null;
@@ -105,7 +106,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
       left: mobile ? 0 : undefined,
       bottom: mobile ? 0 : undefined,
       width: mobile ? '100%' : 300,
-      maxHeight: mobile ? '100%' : 'calc(100vh - 100px)',
+      maxHeight: mobile ? '100%' : 'calc(100vh - 200px)',
       overflowY: 'auto',
       background: '#f2e8cf',
       border: `1px solid ${faction?.color || 'rgba(138,106,68,0.55)'}`,
@@ -223,7 +224,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
           {/* 守方資訊 */}
           <div style={{ fontSize: 11, color: '#a8362a', marginBottom: 4, marginTop: 6, borderTop: '1px solid rgba(138,106,68,0.55)', paddingTop: 6 }}>
             <div style={{ fontWeight: 'bold', marginBottom: 2 }}>守方資訊</div>
-            <div>城池守軍：{city.garrisonTroops.toLocaleString()}（戰力60）</div>
+            <div>城池守軍：{Math.floor(city.garrisonTroops).toLocaleString()}（戰力60）</div>
             <div>城池耐久：{formatK(Math.floor(city.durability))} / {formatK(Math.floor(city.maxDurability))}</div>
             {(() => {
               if (stationedArmies.length === 0) return null;
@@ -286,7 +287,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
                   </div>
                 )}
                 {/* 攻方損傷 */}
-                {attackerArmy.troops !== activeBattle.troops && (
+                {Math.floor(attackerArmy.troops) > Math.floor(activeBattle.troops) && (
                   <div style={{ fontSize: 10, color: '#a8362a', marginTop: 2 }}>
                     損傷：{formatK(Math.floor(attackerArmy.troops - activeBattle.troops))}兵
                   </div>
@@ -312,7 +313,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
           {/* 守軍消耗進度條 */}
           <div style={{ marginTop: 4 }}>
             <div style={{ fontSize: 10, color: '#a8362a', marginBottom: 2 }}>
-              守軍：{city.garrisonTroops.toLocaleString()} / {(city.level * 500).toLocaleString()}
+              守軍：{Math.floor(city.garrisonTroops).toLocaleString()} / {(city.level * 500).toLocaleString()}
             </div>
             <div style={{ width: '100%', height: 6, background: 'rgba(43,36,27,0.15)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{
@@ -565,7 +566,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
               {playerArmies.map(army => (
                 <button
                   key={army.id}
-                  onClick={() => setSelectedArmyId(army.id)}
+                  onClick={() => { setSelectedArmyId(army.id); setSupportIds([]); }}
                   style={{
                     width: '100%',
                     padding: '6px 10px',
@@ -592,18 +593,33 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
               {/* 確認出兵 */}
               {selectedArmy && (
                 <div style={{ marginTop: 8 }}>
+                  {(() => {
+                    const joinable = Object.values(state.armies).filter((a) => canJoinAttack(state, selectedArmy, a));
+                    if (joinable.length === 0) return null;
+                    return (
+                      <div style={{ marginBottom: 6 }}>
+                        <div style={{ fontSize: 11, color: '#7a5216', marginBottom: 2 }}>合兵（同駐{state.cities[selectedArmy.stationedAt || '']?.name || '此地'}，由{selectedArmy.name}主將統領）</div>
+                        {joinable.map((a) => (
+                          <label key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, fontSize: 12, color: '#2b241b' }}>
+                            <input type="checkbox" checked={supportIds.includes(a.id)} onChange={(e) => setSupportIds((ids) => e.target.checked ? [...ids, a.id] : ids.filter((id) => id !== a.id))} style={{ accentColor: '#2f4a52' }} />
+                            {a.name}　{formatK(a.troops)}兵・戰力{a.power}
+                          </label>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <div style={{ fontSize: 10, color: '#5a4a36', marginBottom: 4 }}>
-                    軍隊：{selectedArmy.name} ({formatK(selectedArmy.troops)}兵)
+                    兵力：{formatK(selectedArmy.troops + supportIds.reduce((sum, id) => sum + (state.armies[id]?.troops || 0), 0))}兵{supportIds.length > 0 ? `（${selectedArmy.name}＋${supportIds.map((id) => state.armies[id]?.name).join('、')}）` : `（${selectedArmy.name}）`}
                   </div>
                   <label style={{ display: 'grid', gap: 2, fontSize: 11, color: '#2b241b', marginBottom: 6 }}>
-                    <span>隨軍糧草：{supplyMonths} 個月（消耗糧草 {formatK(supplyFoodCost(selectedArmy.troops, supplyMonths))}）</span>
+                    <span>隨軍糧草：{supplyMonths} 個月（消耗糧草 {formatK(supplyFoodCost(selectedArmy.troops + supportIds.reduce((sum, id) => sum + (state.armies[id]?.troops || 0), 0), supplyMonths))}）</span>
                     <input type="range" min={1} max={12} step={1} value={supplyMonths} onChange={(event) => setSupplyMonths(Number(event.target.value))} aria-label="隨軍糧草月數" style={{ accentColor: '#2f4a52' }} />
                     <span style={{ color: '#5a4a36', fontSize: 10 }}>糧盡則士氣崩落、兵卒逃散。圍城要帶得比對方存糧更久。</span>
                   </label>
                   <button
                     onClick={() => {
                       if (!selectedArmy || !playerFaction) return;
-                      const foodCost = supplyFoodCost(selectedArmy.troops, supplyMonths);
+                      const foodCost = supplyFoodCost(selectedArmy.troops + supportIds.reduce((sum, id) => sum + (state.armies[id]?.troops || 0), 0), supplyMonths);
                       if (playerFaction.food < foodCost) {
                         alert(`糧草不足！需要 ${foodCost} 糧草`);
                         return;
@@ -611,9 +627,10 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
                       // 計算行軍路徑：從軍隊駐守地到目標城市
                       const startNode = selectedArmy.stationedAt || playerFaction.capital;
                       const path = [startNode, cityId];
-                      dispatch({ type: 'ATTACK', targetNodeId: cityId, troops: selectedArmy.troops, path, armyId: selectedArmy.id, supplyMonths });
+                      dispatch({ type: 'ATTACK', targetNodeId: cityId, troops: selectedArmy.troops, path, armyId: selectedArmy.id, supplyMonths, supportArmyIds: supportIds });
                       setShowAttackUI(false);
                       setSelectedArmyId(null);
+                      setSupportIds([]);
                     }}
                     style={{
                       width: '100%',

@@ -53,7 +53,7 @@ export function DiplomacyPanel({ capitalNodeId, mobile = false }: { capitalNodeI
   const truceMonthsRemaining = isInTruce ? Math.ceil((truceUntil - gameClockMs(state)) / (GAME_CONSTANTS.TIME_PER_MONTH * 1000)) : 0;
   const relation = playerFaction.relations[targetFaction.id] ?? 20;
   const relationLevel = relation >= 60 ? '友好' : relation >= 40 ? '友善' : relation >= 20 ? '中立' : relation > 0 ? '冷淡' : '敵對';
-  const relationColor = relation >= 60 ? '#4a9' : relation >= 40 ? '#8a9' : relation >= 20 ? '#8a8070' : relation > 0 ? '#c44' : '#e44';
+  const relationColor = relation >= 60 ? '#3f6b35' : relation >= 40 ? '#4e7a45' : relation >= 20 ? '#5a4a36' : relation > 0 ? '#a8362a' : '#8a2a20';
   const centralTroops = Object.values(state.armies).filter((army) => army.factionId === targetFaction.id).reduce((total, army) => total + Math.floor(army.troops || 0), 0);
   const isPlayerHegemon = state.hegemonyState?.hegemonId === playerFaction.id;
   const isTargetHegemon = state.hegemonyState?.hegemonId === targetFaction.id;

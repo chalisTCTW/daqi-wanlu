@@ -679,7 +679,8 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
               type="number"
               min={0}
               max={maxTroops}
-              value={army.troops}
+              value={Math.floor(army.troops)}
+              disabled={army.isMoving}
               onChange={(e) => {
                 const val = parseInt(e.target.value) || 0;
                 const clamped = Math.max(0, Math.min(maxTroops, val));
@@ -698,7 +699,7 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
             />
             <span style={{ color: '#7d6c55', fontSize: 11 }}>/ {formatK(maxTroops)}</span>
             <span style={{ color: '#7d6c55', fontSize: 10, marginLeft: 4 }}>
-              (可加:{formatK(Math.min(maxTroops - army.troops, availableTroops))})
+              (可加:{formatK(Math.max(0, Math.min(maxTroops - army.troops, availableTroops)))})
             </span>
           </div>
         </div>
@@ -874,7 +875,10 @@ function ArmyCard({ army, allowedUnits }: { army: ArmyState; allowedUnits: strin
             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}
         >{showDeploy ? '收起部署' : '部署到城鎮'}</button>
-        {army.isMoving && (
+        {army.attachedTo && (
+          <span style={{ fontSize: 12, color: '#7a5216', alignSelf: 'center' }}>配屬{state.armies[army.attachedTo]?.name || '主軍'}出征中</span>
+        )}
+        {army.isMoving && !army.attachedTo && (
           <button
             onClick={() => dispatch({ type: 'CANCEL_MARCH', armyId: army.id })}
             style={{

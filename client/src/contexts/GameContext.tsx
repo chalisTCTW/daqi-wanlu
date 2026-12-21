@@ -323,6 +323,10 @@ export interface ArmyState {
   isTraining: boolean;  // 是否正在訓練
   trainingTarget?: number;  // 訓練目標戰力值
   cooldownUntil?: number;  // AI軍隊冷卻時間戳（戰敗撤回後30秒內不能再行動）
+  /** 合兵出征時由主軍記錄：本軍出兵數、原戰力、各配屬軍出兵數。 */
+  attachment?: { own: number; power: number; from: Record<string, number> };
+  /** 配屬於某主軍出征中。 */
+  attachedTo?: string;
 }
 
 export interface DiplomacyAction {
@@ -973,7 +977,7 @@ export type GameAction =
   | { type: 'DISMISS_HEGEMON_TAKEOVER_NOTIFICATION'; declareWar: boolean }
   | { type: 'DISMISS_MEDIATION_NOTIFICATION' }
   | { type: 'DISMISS_VASSAL_BREAKAWAY_NOTIFICATION' }
-  | { type: 'ATTACK'; targetNodeId: string; troops: number; path: string[]; armyId?: string; tactics?: string[]; supplyMonths?: number }
+  | { type: 'ATTACK'; targetNodeId: string; troops: number; path: string[]; armyId?: string; tactics?: string[]; supplyMonths?: number; supportArmyIds?: string[] }
   | { type: 'AI_ACTION'; factionId: string; action: any }
   | { type: 'ADD_LOG'; text: string; logType: 'info' | 'war' | 'diplo' | 'build' }
   // 朝廷系統
@@ -2143,7 +2147,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       return { ...state, pendingVassalBreakawayNotification: undefined };
     }
     case 'ATTACK': {
-      return startAttack(state, action.targetNodeId, action.troops, action.path, action.armyId, action.tactics, action.supplyMonths);
+      return startAttack(state, action.targetNodeId, action.troops, action.path, action.armyId, action.tactics, action.supplyMonths, action.supportArmyIds);
     }
     case 'ADD_LOG': {
       const newLog = { id: `log-${Date.now()}-${Math.random()}`, text: action.text, time: Date.now(), type: action.logType };
@@ -2677,11 +2681,13 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     }
     case 'CANCEL_MARCH': {
       const army = state.armies[action.armyId];
-      if (!army || !army.isMoving) return state;
+      if (!army || !army.isMoving || army.attachedTo) return state;
       // 移除與此軍隊相關的行軍/部署 battle
       const newBattles = { ...state.battles };
+      let returnedTroops = 0;
       for (const [bid, b] of Object.entries(newBattles)) {
         if (b.armyId === action.armyId && (b.isDeployment || b.status === 'marching' || b.status === 'retreating')) {
+          if (!b.isDeployment) returnedTroops += b.troops;
           delete newBattles[bid];
         }
       }
@@ -2693,6 +2699,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
           ...state.armies,
           [action.armyId]: {
             ...army,
+            troops: army.troops + returnedTroops,
             isMoving: false,
             marchPath: [],
             marchStep: 0,
@@ -4217,6 +4224,7 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
   for (const id of battlesToRemove) {
     delete newState.battles[id];
   }
+  settleArmyAttachments(newState);
 
   // Update army training - 每次訓練固定三個遊戲月（90秒），完成後提升10戰力。
   for (const [armyId, army] of Object.entries(newState.armies)) {
@@ -4716,7 +4724,7 @@ function processBattleTick(
                 const survivingTroops = Math.floor(reinforceTroops * (1 - winnerCasualtyRate));
                 // 援軍勝利：駐守在當地，可再次觸發野外相遇
                 if (battle.armyId && newState.armies[battle.armyId]) {
-                  const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+                  const aInfo = armyTierInfo(newState.armies[battle.armyId]);
                   const aMax = aInfo ? aInfo.soldiers : survivingTroops;
                   newState.armies[battle.armyId] = {
                     ...newState.armies[battle.armyId],
@@ -4733,7 +4741,7 @@ function processBattleTick(
                   if (sbArmy) {
                     const sbRatio = sb.troops / siegeTroops;
                     const sbSurviving = Math.floor(totalEnemySurviving * sbRatio);
-                    const eInfo = ARMY_TIERS[sbArmy.tier - 1];
+                    const eInfo = armyTierInfo(sbArmy);
                     const eMax = eInfo ? eInfo.soldiers : sbSurviving;
                     const eIsAI = sbArmy.factionId !== newState.playerFactionId;
                     // 設置撤退狀態
@@ -4788,7 +4796,7 @@ function processBattleTick(
                 const survivingTroops = Math.floor(reinforceTroops * loserSurvivalRate);
                 const enemySurviving = Math.floor(siegeTroops * (1 - winnerCasualtyRate));
                 if (battle.armyId && newState.armies[battle.armyId]) {
-                  const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+                  const aInfo = armyTierInfo(newState.armies[battle.armyId]);
                   const aMax = aInfo ? aInfo.soldiers : survivingTroops;
                   const aIsAI = newState.armies[battle.armyId].factionId !== newState.playerFactionId;
                   newState.armies[battle.armyId] = {
@@ -4805,7 +4813,7 @@ function processBattleTick(
                   if (sbArmy) {
                     const sbRatio = sb.troops / siegeTroops;
                     const sbSurviving = Math.floor(enemySurviving * sbRatio);
-                    const eInfo = ARMY_TIERS[sbArmy.tier - 1];
+                    const eInfo = armyTierInfo(sbArmy);
                     const eMax = eInfo ? eInfo.soldiers : sbSurviving;
                     newState.battles[sb.id] = {
                       ...newState.battles[sb.id],
@@ -5017,7 +5025,7 @@ function processBattleTick(
         // Reached retreat target - return troops to army and station at city
         const retreatCityId = battle.path[targetStep];
         if (battle.armyId && newState.armies[battle.armyId]) {
-          const rInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+          const rInfo = armyTierInfo(newState.armies[battle.armyId]);
           const rMax = rInfo ? rInfo.soldiers : newBattle.troops;
           // AI軍隊戰敗撤回後30秒冷卻
           const isAI = newState.armies[battle.armyId].factionId !== newState.playerFactionId;
@@ -5187,7 +5195,7 @@ function processBattleTick(
         newState.battles[battleId] = { ...battle, troops: newBattleTroops, attackerMorale: moraleAfterLoss(attackerLosses + wallLosses), progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
         // 同步更新 armies 中的 troops（直接用 newBattleTroops 覆蓋，避免重複累加）
         if (battle.armyId && newState.armies[battle.armyId]) {
-          const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+          const aInfo = armyTierInfo(newState.armies[battle.armyId]);
           const aMax = aInfo ? aInfo.soldiers : newBattleTroops;
           newState.armies[battle.armyId] = {
             ...newState.armies[battle.armyId],
@@ -5234,7 +5242,7 @@ function processBattleTick(
       // 守軍已耗盡，開始消耗城池耐久
       // 同步更新 armies 中的 troops（直接用 battleTroopsAfterDefense 覆蓋，避免重複累加）
       if (battle.armyId && newState.armies[battle.armyId]) {
-        const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+        const aInfo = armyTierInfo(newState.armies[battle.armyId]);
         const aMax = aInfo ? aInfo.soldiers : battleTroopsAfterDefense;
         newState.armies[battle.armyId] = {
           ...newState.armies[battle.armyId],
@@ -5262,7 +5270,7 @@ function processBattleTick(
           };
           if (battle.armyId && newState.armies[battle.armyId]) {
             const retreatArmy = newState.armies[battle.armyId];
-            const retreatInfo = ARMY_TIERS[retreatArmy.tier - 1];
+            const retreatInfo = armyTierInfo(retreatArmy);
             newState.armies[battle.armyId] = {
               ...retreatArmy,
               troops: Math.min(retreatInfo ? retreatInfo.soldiers : survivingTroops, survivingTroops),
@@ -5384,7 +5392,7 @@ function processBattleTick(
         }
         // 攻陷後軍隊生還兵 = 戰後剩餘兵力 * 0.85
         if (battle.armyId && newState.armies[battle.armyId]) {
-          const sInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+          const sInfo = armyTierInfo(newState.armies[battle.armyId]);
           const sMax = sInfo ? sInfo.soldiers : survivingTroops;
           // 直接用生還兵數覆蓋，避免重複累加
           newState.armies[battle.armyId] = {
@@ -5436,7 +5444,7 @@ function processBattleTick(
         newState.battles[battleId] = { ...battle, troops: battleTroopsAfterDefense, attackerMorale: moraleAfterLoss(wallLosses), progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
         // 同步更新 armies 中的 troops
         if (battle.armyId && newState.armies[battle.armyId]) {
-          const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
+          const aInfo = armyTierInfo(newState.armies[battle.armyId]);
           const aMax = aInfo ? aInfo.soldiers : battleTroopsAfterDefense;
           newState.armies[battle.armyId] = {
             ...newState.armies[battle.armyId],
@@ -6395,7 +6403,60 @@ function breakRelations(state: GameState, fromFaction: string, toFaction: string
     }],
   };
 }
-function startAttack(state: GameState, targetNodeId: string, troops: number, path: string[], armyId?: string, tactics: string[] = [], supplyMonths: number = SIEGE.DEFAULT_SUPPLY_MONTHS): GameState {
+/** 合兵出征時，主軍的兵額上限含配屬兵力，避免戰後回寫被階級上限截斷。 */
+function armyTierInfo(army: ArmyState | undefined | null) {
+  const info = army ? ARMY_TIERS[army.tier - 1] : undefined;
+  if (!info || !army?.attachment) return info;
+  const extra = Object.values(army.attachment.from).reduce((sum, n) => sum + n, 0);
+  return { ...info, soldiers: info.soldiers + extra };
+}
+
+export function canJoinAttack(state: GameState, lead: ArmyState, candidate: ArmyState): boolean {
+  return candidate.id !== lead.id
+    && candidate.factionId === lead.factionId
+    && candidate.stationedAt === lead.stationedAt
+    && !candidate.isMoving && !candidate.isTraining && !candidate.attachedTo && !candidate.attachment
+    && candidate.troops > 0
+    && !Object.values(state.battles || {}).some((b) => b.armyId === candidate.id && b.status !== 'retreating');
+}
+
+/** 主軍已無戰事時，倖存兵力依出兵比例歸還各配屬軍。 */
+function settleArmyAttachments(state: GameState): void {
+  const busy = new Set(Object.values(state.battles || {}).map((b) => b.armyId));
+  for (const armyId of Object.keys(state.armies)) {
+    const army = state.armies[armyId];
+    if (army.attachedTo && !state.armies[army.attachedTo]?.attachment) {
+      state.armies[army.id] = { ...army, attachedTo: undefined, isMoving: false, marchPath: [] };
+    }
+    if (!army.attachment || busy.has(army.id) || army.isMoving) continue;
+    const { own, power, from } = army.attachment;
+    const sent = own + Object.values(from).reduce((sum, n) => sum + n, 0);
+    const ratio = sent > 0 ? Math.min(1, army.troops / sent) : 0;
+    let returned = 0;
+    for (const [supportId, contributed] of Object.entries(from)) {
+      const support = state.armies[supportId];
+      if (!support) continue;
+      const cap = ARMY_TIERS[support.tier - 1]?.soldiers ?? Infinity;
+      const back = Math.min(cap, Math.floor(contributed * ratio));
+      returned += back;
+      state.armies[supportId] = {
+        ...support,
+        troops: support.troops + back,
+        unitComposition: getScaledComposition(support, support.troops + back),
+        attachedTo: undefined,
+        isMoving: false,
+        marchPath: [], marchStep: 0, marchProgress: 0,
+        stationedAt: army.stationedAt || support.stationedAt,
+        cooldownUntil: army.cooldownUntil,
+      };
+    }
+    const leadCap = ARMY_TIERS[army.tier - 1]?.soldiers ?? Infinity;
+    const leadTroops = Math.min(leadCap, Math.max(0, army.troops - returned));
+    state.armies[army.id] = { ...army, troops: leadTroops, unitComposition: getScaledComposition(army, leadTroops), power, attachment: undefined };
+  }
+}
+
+function startAttack(state: GameState, targetNodeId: string, troops: number, path: string[], armyId?: string, tactics: string[] = [], supplyMonths: number = SIEGE.DEFAULT_SUPPLY_MONTHS, supportArmyIds: string[] = []): GameState {
   let resolvedTargetNodeId = targetNodeId;
   let targetCity = state.cities[resolvedTargetNodeId];
   let targetFactionId = targetCity?.factionId;
@@ -6430,6 +6491,12 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
   if (!targetCity || !targetFactionId) return state;
   const finalPath = computedPath.slice(0, computedPath.indexOf(resolvedTargetNodeId) + 1);
 
+  const supports = Array.from(new Set(supportArmyIds))
+    .map((id) => state.armies[id])
+    .filter((candidate): candidate is ArmyState => Boolean(candidate) && canJoinAttack(state, army, candidate));
+  const supportTroops = supports.reduce((sum, a) => sum + a.troops, 0);
+  const ownTroops = troops;
+  troops = ownTroops + supportTroops;
   const carriedMonths = Math.max(1, Math.min(SIEGE.MAX_SUPPLY_MONTHS, Math.round(supplyMonths || SIEGE.DEFAULT_SUPPLY_MONTHS)));
   const attackFoodCost = supplyFoodCost(troops, carriedMonths);
   if (attackerFaction.food < attackFoodCost) return state;
@@ -6437,14 +6504,22 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
   const battleId = `battle-${Date.now()}`;
   // 城池攻擊只以目標城池為準；相鄰關隘不可把一般城池攻城誤判為關隘戰。
   const updatedArmies = { ...state.armies };
+  const combinedPower = supports.length
+    ? Math.round((army.power * ownTroops + supports.reduce((sum, a) => sum + a.power * a.troops, 0)) / troops)
+    : army.power;
   updatedArmies[armyId] = {
     ...army,
-    troops: army.troops - troops, // deduct from army
+    troops: army.troops - ownTroops,
     isMoving: true,
     marchPath: finalPath,
     marchStep: 0,
     marchProgress: 0,
+    power: combinedPower,
+    attachment: supports.length ? { own: ownTroops, power: army.power, from: Object.fromEntries(supports.map((a) => [a.id, a.troops])) } : undefined,
   };
+  for (const support of supports) {
+    updatedArmies[support.id] = { ...support, troops: 0, unitComposition: getScaledComposition(support, 0), isMoving: true, marchPath: [], attachedTo: armyId };
+  }
   const newBattle: BattleState = {
     id: battleId,
     attackerFaction: attackerFaction.id,
@@ -6485,7 +6560,7 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     },
     logs: [...state.logs.slice(-50), {
       id: `log-${Date.now()}-${Math.random()}`,
-      text: `${attackerFaction.name}的${army.name}${troops}人攜糧${carriedMonths}月出兵攻打${state.factions[targetFactionId]?.name || targetFactionId}的${targetCity.name || resolvedTargetNodeId}（消耗糧草${attackFoodCost}）`,
+      text: `${attackerFaction.name}的${army.name}${supports.length ? `合${supports.map((a) => a.name).join('、')}` : ''}${troops}人攜糧${carriedMonths}月出兵攻打${state.factions[targetFactionId]?.name || targetFactionId}的${targetCity.name || resolvedTargetNodeId}（消耗糧草${attackFoodCost}）`,
       time: Date.now(),
       type: 'war',
     }],
@@ -7336,7 +7411,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
   // Update winner army: continue marching
   const winnerArmy = newState.armies[winnerArmyId];
   if (winnerArmy) {
-    const wInfo = ARMY_TIERS[winnerArmy.tier - 1];
+    const wInfo = armyTierInfo(winnerArmy);
     const wMax = wInfo ? wInfo.soldiers : winnerTroops;
     const winnerBattle = newState.battles[winnerBattleId];
     if (winnerBattle) {
@@ -7389,7 +7464,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
       city.factionId === loserFactionId && city.id !== loserBattle.targetNodeId
     );
     if (loserArmy) {
-      const lInfo = ARMY_TIERS[loserArmy.tier - 1];
+      const lInfo = armyTierInfo(loserArmy);
       const lMax = lInfo ? lInfo.soldiers : loserTroops;
       newState.armies[loserArmyId] = {
         ...loserArmy,
@@ -7405,7 +7480,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
     if (retreatTarget && !retreatTarget.onOriginalPath && loserArmy) {
       // 原路沒有可安全返回的本國城池時，直接撤至最近友城；此為戰後安全撤離，絕不觸發遭遇戰。
       delete newState.battles[loserBattleId];
-      const lInfo = ARMY_TIERS[loserArmy.tier - 1];
+      const lInfo = armyTierInfo(loserArmy);
       newState.armies[loserArmyId] = {
         ...loserArmy,
         troops: Math.min(lInfo ? lInfo.soldiers : loserTroops, loserTroops),
@@ -7427,7 +7502,7 @@ function resolveEncounter(state: GameState, playerTactics: string[]): GameState 
     }
   }
   if (loserArmy) {
-    const lInfo = ARMY_TIERS[loserArmy.tier - 1];
+    const lInfo = armyTierInfo(loserArmy);
     const lMax = lInfo ? lInfo.soldiers : loserTroops;
     // AI敗方設置冷卻標記（在撤退到達後才正式設置 cooldownUntil）
     const isAILoser = loserFactionId !== newState.playerFactionId;

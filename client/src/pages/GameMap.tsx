@@ -43,7 +43,7 @@ function EncounterTacticsPanel({ availableTactics, onResolve }: {
   };
   return (
     <div>
-      <div style={{ fontSize: 12, color: '#c4b89a', marginBottom: 8 }}>選擇謀略（最多2個，每個隨機降低2-10%敵方兵力）：</div>
+      <div style={{ fontSize: 12, color: '#5a4a36', marginBottom: 8 }}>選擇謀略（最多2個，每個隨機降低2-10%敵方兵力）：</div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         {availableTactics.map(tactic => (
           <button
@@ -51,10 +51,10 @@ function EncounterTacticsPanel({ availableTactics, onResolve }: {
             onClick={() => toggle(tactic)}
             style={{
               padding: '6px 14px',
-              background: selected.includes(tactic) ? '#5a3a1a' : '#1a1a2e',
-              border: selected.includes(tactic) ? '1px solid #c4a35a' : '1px solid #3a3a4a',
+              background: selected.includes(tactic) ? '#e3cf9c' : 'rgba(43,36,27,0.06)',
+              border: selected.includes(tactic) ? '1px solid #7a5216' : '1px solid rgba(138,106,68,0.55)',
               borderRadius: 4,
-              color: selected.includes(tactic) ? '#ffcc00' : '#c4b89a',
+              color: selected.includes(tactic) ? '#7a5216' : '#2b241b',
               cursor: 'pointer',
               fontSize: 13,
               fontFamily: "'EduLishu', 'Noto Serif TC', serif",
@@ -69,10 +69,10 @@ function EncounterTacticsPanel({ availableTactics, onResolve }: {
           onClick={() => onResolve(selected)}
           style={{
             padding: '8px 24px',
-            background: '#5a2d2d',
-            border: '1px solid #c4a35a',
+            background: '#f0d9cf',
+            border: '1px solid #a8362a',
             borderRadius: 4,
-            color: '#ff6b4a',
+            color: '#a8362a',
             cursor: 'pointer',
             fontSize: 14,
             fontWeight: 'bold',
@@ -260,9 +260,9 @@ export function TutorialOverlay() {
   };
   const shellStyle: React.CSSProperties = {
     // 固定在上緣，避免 150% 介面縮放時遮擋都城內的閃爍操作按鈕。
-    position: 'absolute', top: 0, left: 20, width: 370, background: 'rgba(15, 20, 40, 0.97)',
-    border: '1px solid rgba(160, 176, 240, 0.5)', borderRadius: 10, padding: 16, zIndex: 220,
-    fontFamily: "'EduLishu', 'Noto Serif TC', serif", boxShadow: '0 4px 24px rgba(0,0,0,0.5)',
+    position: 'absolute', top: 0, left: 20, width: 370, background: '#f2e8cf',
+    border: '1px solid #8a6a44', borderRadius: 4, padding: 16, zIndex: 220,
+    fontFamily: "'EduLishu', 'Noto Serif TC', serif", boxShadow: '0 4px 18px rgba(43,36,27,0.22)', color: '#2b241b',
   };
   const completed = state.tutorialCompleted || [];
   const activeTutorial = state.activeTutorial || null;
@@ -275,11 +275,11 @@ export function TutorialOverlay() {
           <TutorialCharacterImage src={tutorialCharImg} />
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 14, color: '#ffd36b', fontWeight: 600 }}>祁君 蕭雲霽｜{contextGuide.title}</span>
-              <button onClick={() => dispatch({ type: 'DISMISS_TUTORIAL_CONTEXT' })} style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 14 }}>✕</button>
+              <span style={{ fontSize: 14, color: '#a8362a', fontWeight: 600 }}>祁君 蕭雲霽｜{contextGuide.title}</span>
+              <button onClick={() => dispatch({ type: 'DISMISS_TUTORIAL_CONTEXT' })} style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 14 }}>✕</button>
             </div>
-            <p style={{ fontSize: 12, color: '#e8d5b7', lineHeight: 1.65, marginBottom: 12 }}>寡人提醒：{contextGuide.text}</p>
-            <button onClick={() => dispatch({ type: 'DISMISS_TUTORIAL_CONTEXT' })} style={{ padding: '5px 12px', background: 'rgba(26,35,126,0.6)', border: '1px solid rgba(160,176,240,0.4)', color: '#dbe3ff', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>了解了</button>
+            <p style={{ fontSize: 12, color: '#2b241b', lineHeight: 1.65, marginBottom: 12 }}>寡人提醒：{contextGuide.text}</p>
+            <button onClick={() => dispatch({ type: 'DISMISS_TUTORIAL_CONTEXT' })} style={{ padding: '5px 12px', background: '#2f4a52', border: '1px solid #2f4a52', color: '#f2e8cf', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>了解了</button>
           </div>
         </div>
       </div>
@@ -295,12 +295,12 @@ export function TutorialOverlay() {
           <TutorialCharacterImage src={tutorialCharImg} />
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 14, color: '#a0b0f0', fontWeight: 600 }}>祁君 蕭雲霽｜{guide.title}・{step.title}</span>
-              <button onClick={handleClose} style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 14 }}>✕</button>
+              <span style={{ fontSize: 14, color: '#2f4a52', fontWeight: 600 }}>祁君 蕭雲霽｜{guide.title}・{step.title}</span>
+              <button onClick={handleClose} style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 14 }}>✕</button>
             </div>
-            <p id="tutorial-current-instruction" role="status" aria-live="polite" style={{ fontSize: 12, color: '#e8d5b7', lineHeight: 1.65, marginBottom: 10 }}>寡人指引：{step.text}</p>
+            <p id="tutorial-current-instruction" role="status" aria-live="polite" style={{ fontSize: 12, color: '#2b241b', lineHeight: 1.65, marginBottom: 10 }}>寡人指引：{step.text}</p>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 10, color: '#9fa8c9' }}>金色閃爍按鈕是目前目標；完成真實操作後會自動前往下一步</span>
+              <span style={{ fontSize: 10, color: '#5a4a36' }}>朱框閃爍的按鈕是目前目標；完成真實操作後會自動前往下一步</span>
               <span style={{ fontSize: 10, color: '#6a6070' }}>{currentStep + 1} / {guide.steps.length}</span>
             </div>
           </div>
@@ -314,14 +314,14 @@ export function TutorialOverlay() {
         <TutorialCharacterImage src={tutorialCharImg} />
         <div style={{ flex: 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 14, color: '#a0b0f0', fontWeight: 600 }}>祁君 蕭雲霽｜治理引導</span>
-            <button onClick={handleClose} style={{ background: 'none', border: 'none', color: '#8a8070', cursor: 'pointer', fontSize: 14 }}>✕</button>
+            <span style={{ fontSize: 14, color: '#2f4a52', fontWeight: 600 }}>祁君 蕭雲霽｜治理引導</span>
+            <button onClick={handleClose} style={{ background: 'none', border: 'none', color: '#5a4a36', cursor: 'pointer', fontSize: 14 }}>✕</button>
           </div>
-          <p style={{ fontSize: 11, color: '#e8d5b7', lineHeight: 1.6, marginBottom: 12 }}>寡人可為你逐一引路。每一項都須完成實際操作才會結束；完成後，寡人會再提示尚未完成的引導。</p>
+          <p style={{ fontSize: 11, color: '#2b241b', lineHeight: 1.6, marginBottom: 12 }}>寡人可為你逐一引路。每一項都須完成實際操作才會結束；完成後，寡人會再提示尚未完成的引導。</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {TUTORIAL_MENU.map((item) => {
               const isDone = completed.includes(item.id);
-              return <button key={item.id} disabled={isDone} onClick={() => dispatch({ type: 'START_GUIDED_TUTORIAL', tutorialType: item.id })} className="tutorial-menu-btn" style={{ padding: '8px 12px', background: isDone ? 'rgba(70, 88, 74, 0.45)' : 'rgba(26,35,126,0.4)', border: '1px solid rgba(160,176,240,0.3)', color: isDone ? '#9ab39c' : '#d5dcff', borderRadius: 4, cursor: isDone ? 'default' : 'pointer', fontSize: 12, fontFamily: "'EduLishu', serif", textAlign: 'left', opacity: isDone ? 0.72 : 1 }}>
+              return <button key={item.id} disabled={isDone} onClick={() => dispatch({ type: 'START_GUIDED_TUTORIAL', tutorialType: item.id })} className="tutorial-menu-btn" style={{ padding: '8px 12px', background: isDone ? 'rgba(63,107,53,0.12)' : 'rgba(43,36,27,0.06)', border: '1px solid rgba(138,106,68,0.55)', color: isDone ? '#3f6b35' : '#2b241b', borderRadius: 4, cursor: isDone ? 'default' : 'pointer', fontSize: 12, fontFamily: "'EduLishu', serif", textAlign: 'left', opacity: isDone ? 0.72 : 1 }}>
                 {isDone ? '✓ ' : ''}{item.title}{isDone ? '（已完成）' : ''}
               </button>;
             })}
@@ -816,11 +816,11 @@ export default function GameMap() {
                     <path d={path} fill="none" stroke="#3a3020" strokeWidth={1.5} strokeDasharray="3 5" opacity={0.25} />
                     <path d={`M ${x1} ${y1} L ${endX} ${endY}`} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="3 5" opacity={0.5} />
                     {/* 建設進度圖示 */}
-                    <circle cx={mid.x} cy={mid.y} r={8} fill="rgba(0,0,0,0.7)" stroke={color} strokeWidth={1} />
+                    <circle cx={mid.x} cy={mid.y} r={8} fill="#2b241b" stroke={color} strokeWidth={1} />
                     <text x={mid.x} y={mid.y + 3} textAnchor="middle" fontSize={7} fill="white" fontWeight="bold" style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>建</text>
                     {/* 進度條 */}
-                    <rect x={mid.x - 12} y={mid.y + 10} width={24} height={3} rx={1.5} fill="rgba(0,0,0,0.6)" />
-                    <rect x={mid.x - 12} y={mid.y + 10} width={24 * progress} height={3} rx={1.5} fill="#fbbf24" />
+                    <rect x={mid.x - 12} y={mid.y + 10} width={24} height={3} rx={1.5} fill="rgba(43,36,27,0.35)" />
+                    <rect x={mid.x - 12} y={mid.y + 10} width={24 * progress} height={3} rx={1.5} fill="#7a5216" />
                   </g>
                 );
               }
@@ -1029,7 +1029,7 @@ export default function GameMap() {
                   pointerEvents: 'auto',
                   cursor: 'pointer',
                   transition: isMarching ? 'left 0.1s linear, top 0.1s linear' : 'none',
-                  filter: isSelected ? 'drop-shadow(0 0 8px #ffcc00)' : 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
+                  filter: isSelected ? 'drop-shadow(0 0 6px #a8362a)' : 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
                 }}
               >
                 {/* Encounter icon - crossed swords */}
@@ -1043,10 +1043,10 @@ export default function GameMap() {
                     zIndex: 35,
                   }}>
                     <svg width={60} height={60} viewBox="0 0 60 60">
-                      <circle cx={30} cy={30} r={25} fill="rgba(255,0,0,0.3)" stroke="#ff4444" strokeWidth={2}>
+                      <circle cx={30} cy={30} r={25} fill="rgba(168,54,42,0.18)" stroke="#a8362a" strokeWidth={2}>
                         <animate attributeName="r" values="22;28;22" dur="1s" repeatCount="indefinite" />
                       </circle>
-                      <text x={30} y={36} textAnchor="middle" fontSize={20} fill="#ff4444" fontWeight="bold">戰</text>
+                      <text x={30} y={36} textAnchor="middle" fontSize={20} fill="#a8362a" fontWeight="bold">戰</text>
                     </svg>
                   </div>
                 )}
@@ -1060,38 +1060,38 @@ export default function GameMap() {
                     bottom: 62,
                     left: -60,
                     width: 170,
-                    background: 'rgba(8,12,24,0.97)',
+                    background: '#f2e8cf',
                     border: `1px solid ${color}`,
-                    borderRadius: 8,
+                    borderRadius: 4,
                     padding: 10,
                     fontSize: 11,
-                    color: '#e8d5b7',
+                    color: '#2b241b',
                     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                     zIndex: 40,
                     pointerEvents: 'none',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
+                    boxShadow: '0 4px 14px rgba(43,36,27,0.25)',
                   }}>
                     <div style={{ fontWeight: 'bold', color, marginBottom: 6, fontSize: 13, borderBottom: `1px solid ${color}40`, paddingBottom: 4 }}>{battleArmy.name}</div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                      <span style={{ color: '#8a8070' }}>兵力</span>
-                      <span style={{ color: '#e8d5b7', fontWeight: 'bold' }}>{formatK(battle.troops)}</span>
+                      <span style={{ color: '#5a4a36' }}>兵力</span>
+                      <span style={{ color: '#2b241b', fontWeight: 'bold' }}>{formatK(battle.troops)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                      <span style={{ color: '#8a8070' }}>戰力</span>
-                      <span style={{ color: '#ffcc00', fontWeight: 'bold' }}>{battleArmy.power}</span>
+                      <span style={{ color: '#5a4a36' }}>戰力</span>
+                      <span style={{ color: '#a8362a', fontWeight: 'bold' }}>{battleArmy.power}</span>
                     </div>
                     {gen && (
-                      <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid #333' }}>
-                        <div style={{ color: '#c4a35a', fontWeight: 'bold' }}>{gen.name}</div>
-                        <div style={{ fontSize: 10, color: '#8a8070' }}>{gen.attrs.join('、')} · 智謀{gen.strategy}</div>
+                      <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid rgba(138,106,68,0.45)' }}>
+                        <div style={{ color: '#7a5216', fontWeight: 'bold' }}>{gen.name}</div>
+                        <div style={{ fontSize: 10, color: '#5a4a36' }}>{gen.attrs.join('、')} · 智謀{gen.strategy}</div>
                       </div>
                     )}
                     {Object.keys(uc).length > 0 && (
-                      <div style={{ fontSize: 10, color: '#8a8070', marginTop: 4 }}>
+                      <div style={{ fontSize: 10, color: '#5a4a36', marginTop: 4 }}>
                         {Object.entries(uc).map(([k, v]) => `${k}: ${v}`).join(' / ')}
                       </div>
                     )}
-                    <div style={{ fontSize: 10, color: '#6a6070', marginTop: 4, fontStyle: 'italic' }}>
+                    <div style={{ fontSize: 10, color: '#5a4a36', marginTop: 4 }}>
                       {battle.status === 'marching' ? '行軍中' :
                        battle.status === 'arrived' ? '已到達目標' :
                        battle.status === 'attacking' ? '攻城中' :
@@ -1121,7 +1121,7 @@ export default function GameMap() {
                   )}
                   {/* Pulsing outer ring for active attack */}
                   {isAttacking && (
-                    <circle cx={24} cy={28} r={20} fill="none" stroke="#ff4444" strokeWidth={2.5} opacity={0.7}>
+                    <circle cx={24} cy={28} r={20} fill="none" stroke="#a8362a" strokeWidth={2.5} opacity={0.7}>
                       <animate attributeName="r" values="17;22;17" dur="0.8s" repeatCount="indefinite" />
                       <animate attributeName="opacity" values="0.7;0.2;0.7" dur="0.8s" repeatCount="indefinite" />
                     </circle>
@@ -1129,13 +1129,13 @@ export default function GameMap() {
                   {/* Attack flash effect */}
                   {isAttacking && (
                     <g opacity={0.6}>
-                      <path d="M 24 10 L 26 20 L 34 17 L 28 25 L 32 34 L 24 27 L 16 34 L 20 25 L 14 17 L 22 20 Z" fill="#ff6600" opacity={0.4}>
+                      <path d="M 24 10 L 26 20 L 34 17 L 28 25 L 32 34 L 24 27 L 16 34 L 20 25 L 14 17 L 22 20 Z" fill="#a8362a" opacity={0.4}>
                         <animate attributeName="opacity" values="0.4;0;0.4" dur="0.5s" repeatCount="indefinite" />
                       </path>
                     </g>
                   )}
                   {/* Shield background */}
-                  <path d="M 24 6 L 40 12 L 40 32 Q 40 44 24 50 Q 8 44 8 32 L 8 12 Z" fill="rgba(0,0,0,0.4)" stroke={color} strokeWidth={1.5} opacity={0.8} />
+                  <path d="M 24 6 L 40 12 L 40 32 Q 40 44 24 50 Q 8 44 8 32 L 8 12 Z" fill="rgba(242,232,207,0.85)" stroke={color} strokeWidth={1.5} opacity={0.9} />
                   {/* 旗桿 */}
                   <rect x={23} y={4} width={2} height={46} fill="#6a5a4a" rx={1} />
                   <circle cx={24} cy={5} r={3} fill="#d4b36a" stroke="rgba(255,255,255,0.4)" strokeWidth={0.5} />
@@ -1150,8 +1150,8 @@ export default function GameMap() {
                     <text x={24} y={24} textAnchor="middle" fontSize={13} fill="white" fontWeight="bold" style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif", textShadow: '0 0 3px rgba(0,0,0,0.8)' }}>{shortName}</text>
                   </g>
                   {/* Troop count badge */}
-                  <rect x={5} y={-2} width={38} height={14} rx={7} fill="rgba(0,0,0,0.8)" stroke="#d4b36a" strokeWidth={0.8} />
-                  <text x={24} y={7} textAnchor="middle" fontSize={10} fill="#ffcc44" fontWeight="bold" style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
+                  <rect x={5} y={-2} width={38} height={14} rx={3} fill="#2b241b" stroke="#8a6a44" strokeWidth={0.8} />
+                  <text x={24} y={7} textAnchor="middle" fontSize={10} fill="#f2e8cf" fontWeight="bold" style={{ fontFamily: "'EduLishu', 'Noto Serif TC', serif" }}>
                     {formatK(Math.floor(battle.troops))}
                   </text>
                 </svg>
@@ -1321,7 +1321,7 @@ export default function GameMap() {
                 padding: 20,
                 zIndex: 100,
                 backdropFilter: 'none',
-                boxShadow: '0 0 40px rgba(255,68,68,0.3)',
+                boxShadow: '0 6px 24px rgba(43,36,27,0.25)',
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}>
                 <div style={{ textAlign: 'center', marginBottom: 16 }}>
@@ -1441,7 +1441,7 @@ export default function GameMap() {
             padding: 20,
             zIndex: 200,
             backdropFilter: 'none',
-            boxShadow: '0 0 40px rgba(255,68,68,0.3)',
+            boxShadow: '0 6px 24px rgba(43,36,27,0.25)',
             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
@@ -1621,7 +1621,7 @@ export default function GameMap() {
             padding: 20,
             zIndex: 200,
             backdropFilter: 'none',
-            boxShadow: '0 0 40px rgba(255,68,68,0.3)',
+            boxShadow: '0 6px 24px rgba(43,36,27,0.25)',
             fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
@@ -1661,7 +1661,7 @@ export default function GameMap() {
       {state.pendingDiplomacyNotification && (() => {
         const notif = state.pendingDiplomacyNotification;
         const diploColors: Record<string, string> = {
-          war: '#ff4444', alliance: '#44ff88', peace: '#44aaff', befriend: '#ffaa44', break: '#aa44ff',
+          war: '#a8362a', alliance: '#3f6b35', peace: '#2f4a7a', befriend: '#7a5216', break: '#6a4a7a',
         };
         const diploTitles: Record<string, string> = {
           war: '宣戰', alliance: '結盟', peace: '求和', befriend: '示好', break: '斷交',
@@ -1672,7 +1672,7 @@ export default function GameMap() {
             position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
             width: 400, background: '#f2e8cf', border: `2px solid ${color}`,
             borderRadius: 10, padding: 20, zIndex: 200, backdropFilter: 'none',
-            boxShadow: `0 0 40px ${color}33`, fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+            boxShadow: '0 6px 24px rgba(43,36,27,0.25)', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
           }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 22, color, fontWeight: 'bold', marginBottom: 8 }}>

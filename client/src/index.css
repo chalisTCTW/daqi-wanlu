@@ -1008,22 +1008,18 @@
 /* 教學操作目標：靜態可辨識的金色輪廓配合低頻閃爍，提示但不遮擋操作。 */
 @keyframes tutorialBlink {
   0%, 100% {
-    box-shadow: 0 0 0 3px rgba(255, 226, 137, 0.95), 0 0 18px rgba(222, 172, 61, 0.9);
-    filter: brightness(1.05);
+    box-shadow: 0 0 0 3px rgba(168, 54, 42, 0.9), 0 0 14px rgba(168, 54, 42, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(255, 226, 137, 0.22), 0 0 30px rgba(222, 172, 61, 0.55);
-    filter: brightness(1.24);
+    box-shadow: 0 0 0 7px rgba(168, 54, 42, 0.18), 0 0 22px rgba(168, 54, 42, 0.3);
   }
 }
 
 .tutorial-highlight {
   animation: tutorialBlink 1.15s cubic-bezier(0.23, 1, 0.32, 1) infinite;
-  border: 2px solid #ffe289 !important;
-  outline: 2px solid rgba(255, 226, 137, 0.7);
+  border: 2px solid #a8362a !important;
+  outline: 2px solid rgba(168, 54, 42, 0.5);
   outline-offset: 2px;
-  box-shadow: 0 0 0 3px rgba(255, 226, 137, 0.95), 0 0 18px rgba(222, 172, 61, 0.9) !important;
-  color: #fff4cd !important;
   z-index: 300 !important;
   position: relative !important;
 }
@@ -1782,3 +1778,10 @@
 .mobile-weary b { color: var(--daqi-zhu) !important; }
 .mobile-supply-stepper { display: flex; align-items: center; gap: 10px; }
 .mobile-supply-stepper button { width: 44px; height: 44px; border: 1px solid var(--daqi-rule); border-radius: 4px; background: var(--daqi-paper); color: var(--daqi-ink); font-size: 18px; }
+.mobile-join-list { display: grid; gap: 2px; }
+.mobile-join-list label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.mobile-join-list input { width: 20px; height: 20px; accent-color: #2f4a52; }
+.mobile-join-list small { color: #5a4a36; }
+.paper-home .home-layout-options label { color: var(--daqi-ink); text-shadow: none; }
+.paper-home .home-layout-options input { accent-color: var(--daqi-dai); }
+.paper-home .home-utility-panel, .paper-home .home-utility-panel * { text-shadow: none; }

@@ -2839,6 +2839,7 @@ function getMilitaryByFaction(state: GameState): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [id, faction] of Object.entries(state.factions)) out[id] = Math.max(0, faction.troops);
   for (const army of Object.values(state.armies)) out[army.factionId] = (out[army.factionId] || 0) + Math.max(0, army.troops);
+  for (const pass of Object.values(state.passes || {})) out[pass.factionId] = (out[pass.factionId] || 0) + Math.max(0, pass.garrison || 0);
   return out;
 }
 
@@ -2902,7 +2903,8 @@ export function settleEconomyMonth(state: GameState): GameState {
   for (const [factionId, original] of Object.entries(state.factions)) {
     const faction = { ...original };
     const ownArmies = Object.values(state.armies).filter((army) => army.factionId === factionId);
-    const military = Math.max(0, faction.troops) + ownArmies.reduce((sum, army) => sum + Math.max(0, army.troops), 0);
+    const passGarrison = Object.values(state.passes || {}).filter((pass) => pass.factionId === factionId).reduce((sum, pass) => sum + Math.max(0, pass.garrison || 0), 0);
+    const military = Math.max(0, faction.troops) + passGarrison + ownArmies.reduce((sum, army) => sum + Math.max(0, army.troops), 0);
 
     let weariness = faction.warWeariness || 0;
     const enemies = (faction.atWarWith || []).filter((id) => state.factions[id]);

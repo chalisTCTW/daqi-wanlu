@@ -157,7 +157,7 @@ describe('Phase 54：建設、任命與宗府修正', () => {
     const capitalId = state.factions.xiao.capital;
     const afterFirstBuild = reducer(state, { type: 'BUILD_FARM', nodeId: capitalId });
     const afterSecondBuild = reducer(afterFirstBuild, { type: 'BUILD_FARM', nodeId: capitalId });
-    const additionalFarms = Object.values(afterSecondBuild.farms).filter((farm) => farm.nodeId === capitalId && farm.id !== `farm-${capitalId}`);
+    const additionalFarms = Object.values(afterSecondBuild.farms).filter((farm) => farm.nodeId === capitalId && !state.farms[farm.id]);
 
     expect(additionalFarms).toHaveLength(2);
     expect(new Set(additionalFarms.map((farm) => `${farm.x},${farm.y}`)).size).toBe(2);

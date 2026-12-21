@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { populationCapacity } from '../lib/economy';
 import { GAME_CONSTANTS } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
 import { normalizeLoadedGame, reducer, type GameState } from './GameContext';
@@ -44,17 +45,14 @@ function withPassage(
 afterEach(() => vi.restoreAllMocks());
 
 describe('Phase 55：Beta.0.15 人口平衡與撤回借道', () => {
-  it('城池人口在長期結算後不會超過開局人口加二十萬', () => {
+  it('城池人口在長期結算後不會超過承載上限', () => {
     const state = startPlayerGame();
     const cityId = state.factions.xiao.capital;
-    const baseline = 1_000;
-    const prepared: GameState = {
-      ...state,
-      cities: { ...state.cities, [cityId]: { ...state.cities[cityId], population: baseline + 199_999, populationBaseline: baseline } },
-    };
-    const settled = reducer(prepared, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH * 120 });
-    expect(settled.cities[cityId].population).toBeLessThanOrEqual(baseline + 200_000);
-    expect(settled.cities[cityId].populationBaseline).toBe(baseline);
+    const settled = reducer(state, { type: 'TICK', deltaSeconds: GAME_CONSTANTS.TIME_PER_MONTH * 120 });
+    const city = settled.cities[cityId];
+    const production = Object.values(settled.farms).filter((farm) => farm.nodeId === city.nodeId && !farm.isNewFarm).reduce((sum, farm) => sum + farm.production, 0);
+    expect(city.population).toBeLessThanOrEqual(populationCapacity(city.level, production));
+    expect(city.population).toBeGreaterThan(state.cities[cityId].population * 0.9);
   });
 
   it('既有存檔載入時會補回人口基準並壓回人口上限', () => {

@@ -2,6 +2,7 @@ import type { GameState, GameAction } from '../contexts/GameContext';
 import { WEARINESS, cityUpgradeCost, farmUpgradeCost, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs } from '../lib/gameClock';
 import { getPassOnEdge, passRuleFor } from '../lib/passes';
+import { surrenderConditionsMet } from '../lib/siege';
 import { MAP_NODES, GAME_CONSTANTS, ROADS, ARMY_TIERS, POLICY_TREES, TALENTS, FACTION_OFFICES, getEraConfig } from '../../../shared/gameData';
 
 function canAffordCityUpgrade(faction: { food: number; troops: number }, city: { level: number }): boolean {
@@ -456,6 +457,31 @@ export function getAIActions(state: GameState): GameAction[] {
       }
     }
 
+    // === 攻守城計謀 ===
+    for (const battle of Object.values(state.battles || {})) {
+      if (battle.status !== 'attacking' || battle.targetPassId) continue;
+      const besiegedCity = state.cities[battle.targetNodeId];
+      if (!besiegedCity) continue;
+      const mode = battle.siegeMode || 'storm';
+      if (battle.attackerFaction === factionId) {
+        const used = battle.tactics || [];
+        const general = battle.armyId ? state.armies[battle.armyId] : undefined;
+        void general;
+        const order = mode === 'blockade' ? ['火攻', '離間', '搶糧', '納叛'] : ['鼓舞', '衝城', '水淹'];
+        if (surrenderConditionsMet(besiegedCity, battle) >= 2 && mode === 'storm' && !used.includes('勸降')) {
+          actions.push({ type: 'USE_SIEGE_TACTIC', battleId: battle.id, tactic: '勸降' });
+          break;
+        }
+        const next = order.find((tactic) => !used.includes(tactic));
+        if (next && Math.random() < 0.3) { actions.push({ type: 'USE_SIEGE_TACTIC', battleId: battle.id, tactic: next }); break; }
+      } else if (besiegedCity.factionId === factionId) {
+        const used = battle.defenseTactics || [];
+        const order = mode === 'blockade' ? ['配給', '劫糧', '夜襲', '民兵'] : ['壘石', '火油', '人和'];
+        const next = order.find((tactic) => !used.includes(tactic));
+        if (next && Math.random() < 0.3) { actions.push({ type: 'USE_DEFENSE_TACTIC', battleId: battle.id, tactic: next }); break; }
+      }
+    }
+
     // === 戰時守關：與敵境相鄰的己方關隘補足駐軍 ===
     const enemies = faction.atWarWith.filter((id) => state.factions[id]);
     if (enemies.length > 0 && faction.troops > 1500) {
@@ -492,6 +518,7 @@ export function getAIActions(state: GameState): GameAction[] {
                   troops: attackTroops,
                   path: [targetId],
                   armyId: army.id,
+                  supplyMonths: faction.food > attackTroops * 8 ? 9 : 4,
                 });
                 break;
               }

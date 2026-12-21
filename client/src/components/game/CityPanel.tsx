@@ -1,6 +1,8 @@
 import { useGame, SIEGE_TACTICS, DEFENSE_TACTICS } from '../../contexts/GameContext';
 import { GAME_CONSTANTS, getEraTalents, MAP_NODES, FACTION_UNITS } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
+import { SiegeControls } from './SiegeControls';
+import { supplyFoodCost, cityStores } from '../../lib/siege';
 import { cityLevelCapacity, cityUpgradeCost, farmUpgradeCost, foodCapacity, foodStabilityFactor, mobilizationCap, monthlyRecruitLimit, populationCapacity, stabilityFactor } from '../../lib/economy';
 import React, { useState } from 'react';
 
@@ -68,6 +70,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
   const attackCostPreview = (troops: number) => Math.ceil(troops / 1000) * GAME_CONSTANTS.ATTACK_FOOD_PER_1000;
   const [selectedArmyId, setSelectedArmyId] = useState<string | null>(null);
   const [showAttackUI, setShowAttackUI] = useState(false);
+  const [supplyMonths, setSupplyMonths] = useState(3);
   const [selectedReinforceArmyId, setSelectedReinforceArmyId] = useState<string | null>(null);
   const defenseTactics = [...DEFENSE_TACTICS];
   const selectedArmy = selectedArmyId ? state.armies[selectedArmyId] : null;
@@ -291,61 +294,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
               </div>
             )}
           </div>
-          {/* 已使用戰術 */}
-          {activeBattle.tactics && activeBattle.tactics.length > 0 && (
-            <div style={{ fontSize: 11, color: '#7a5216', marginBottom: 4 }}>
-              已用計謀：{activeBattle.tactics.join('、')}
-            </div>
-          )}
-          {/* 攻城計謀按鈕 - 攻方可以使用 */}
-          {!isPlayerCity && activeBattle.status === 'attacking' && (() => {
-            const attackArmy = activeBattle.armyId ? state.armies[activeBattle.armyId] : null;
-            const attackGeneral = attackArmy?.generalTalentId ? (eraTalents.find(t => t.id === attackArmy.generalTalentId) || state.recruitedTalents[attackArmy.generalTalentId]) : null;
-            const canUseSiegeTactics = !!attackGeneral;
-            const tacticLimit = attackGeneral?.attrs.includes('神') ? 6 : Math.min(5, Math.max(1, attackGeneral?.strategy || 1));
-            const usedTactics = activeBattle.tactics || [];
-            const remainingTactics = [...SIEGE_TACTICS].filter((tactic) => !usedTactics.includes(tactic) && (!['離間', '勸降'].includes(tactic) || attackGeneral?.attrs.includes('神')));
-            if (!canUseSiegeTactics) {
-              return (
-                <div style={{ fontSize: 10, color: '#5a4a36', marginTop: 6 }}>
-                  尚未指派將領，無法使用攻城計謀
-                </div>
-              );
-            }
-            if (remainingTactics.length === 0 || usedTactics.length >= tacticLimit) {
-              return (
-                <div style={{ fontSize: 10, color: '#5a4a36', marginTop: 6 }}>
-                  計謀已全部使用
-                </div>
-              );
-            }
-            return (
-              <div style={{ marginTop: 8, borderTop: '1px solid rgba(138,106,68,0.55)', paddingTop: 8 }}>
-                <div style={{ fontSize: 11, color: '#7a5216', marginBottom: 4 }}>攻城計謀（本場已用 {usedTactics.length}/{tacticLimit}；每種僅限一次）</div>
-                {remainingTactics.map(tactic => (
-                  <button
-                    key={tactic}
-                    onClick={() => {
-                      dispatch({ type: 'USE_SIEGE_TACTIC', battleId: activeBattle.id, tactic });
-                    }}
-                    style={{
-                      padding: '4px 8px',
-                      margin: '2px',
-                      background: '#e3cf9c',
-                      border: '1px solid #8a6a44',
-                      borderRadius: 3,
-                      color: '#7a5216',
-                      cursor: 'pointer',
-                      fontSize: 11,
-                      fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                    }}
-                  >
-                    {tactic}
-                  </button>
-                ))}
-              </div>
-            );
-          })()}
+          {!isPlayerCity && !activeBattle.targetPassId && <SiegeControls battle={activeBattle} side="attack" />}
           {/* 耐久消耗進度條 */}
           <div style={{ marginTop: 6 }}>
             <div style={{ fontSize: 10, color: '#5a4a36', marginBottom: 2 }}>
@@ -377,45 +326,10 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
         </div>
       )}
 
-      {/* 守城計謀區 - 我方城市被攻擊時 */}
-      {isPlayerCity && isUnderSiege && activeBattle && (
-        <div style={{ marginBottom: 12, padding: 10, background: 'rgba(43,36,27,0.15)', borderRadius: 6, border: '1px solid #2f4a7a' }}>
-          <div style={{ fontSize: 12, color: '#2f4a7a', fontWeight: 'bold', marginBottom: 6 }}>守城計謀（對攻方軍隊造成傷亡）</div>
-          {canUseDefenseTactics ? (
-            <>
-              {defenseTactics.map(tactic => {
-                const usedDefenseTactics = activeBattle?.defenseTactics || [];
-                const isUsed = usedDefenseTactics.includes(tactic);
-                return (
-                  <button
-                    key={tactic}
-                    onClick={() => {
-                      if (activeBattle) {
-                        dispatch({ type: 'USE_DEFENSE_TACTIC', battleId: activeBattle.id, tactic });
-                      }
-                    }}
-                    disabled={isUsed}
-                    style={{
-                      padding: '4px 10px',
-                      margin: '2px',
-                      background: isUsed ? '#f2e8cf' : '#d9e2e6',
-                      border: `1px solid ${isUsed ? 'rgba(138,106,68,0.55)' : '#2f4a7a'}`,
-                      borderRadius: 3,
-                      color: isUsed ? '#7d6c55' : '#2f4a7a',
-                      cursor: isUsed ? 'not-allowed' : 'pointer',
-                      fontSize: 12,
-                      fontFamily: "'EduLishu', 'Noto Serif TC', serif",
-                    }}
-                  >
-                    {isUsed ? `✓ ${tactic}` : tactic}
-                  </button>
-                );
-              })}
-              <div style={{ fontSize: 10, color: '#5a4a36', marginTop: 4 }}>
-                每個計謀對攻方軍隊造成15%傷亡
-              </div>
-            </>
-          ) : null}
+      {isPlayerCity && isUnderSiege && activeBattle && !activeBattle.targetPassId && (
+        <div style={{ marginBottom: 12, padding: 10, background: '#f2e8cf', borderRadius: 6, border: '1px solid #2f4a7a' }}>
+          <div style={{ fontSize: 12, color: '#2f4a7a', fontWeight: 'bold' }}>守城</div>
+          <SiegeControls battle={activeBattle} side="defense" />
         </div>
       )}
 
@@ -680,12 +594,16 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
                 <div style={{ marginTop: 8 }}>
                   <div style={{ fontSize: 10, color: '#5a4a36', marginBottom: 4 }}>
                     軍隊：{selectedArmy.name} ({formatK(selectedArmy.troops)}兵)
-                    <br />糧草消耗：{attackCostPreview(selectedArmy.troops)}
                   </div>
+                  <label style={{ display: 'grid', gap: 2, fontSize: 11, color: '#2b241b', marginBottom: 6 }}>
+                    <span>隨軍糧草：{supplyMonths} 個月（消耗糧草 {formatK(supplyFoodCost(selectedArmy.troops, supplyMonths))}）</span>
+                    <input type="range" min={1} max={12} step={1} value={supplyMonths} onChange={(event) => setSupplyMonths(Number(event.target.value))} aria-label="隨軍糧草月數" style={{ accentColor: '#2f4a52' }} />
+                    <span style={{ color: '#5a4a36', fontSize: 10 }}>糧盡則士氣崩落、兵卒逃散。圍城要帶得比對方存糧更久。</span>
+                  </label>
                   <button
                     onClick={() => {
                       if (!selectedArmy || !playerFaction) return;
-                      const foodCost = attackCostPreview(selectedArmy.troops);
+                      const foodCost = supplyFoodCost(selectedArmy.troops, supplyMonths);
                       if (playerFaction.food < foodCost) {
                         alert(`糧草不足！需要 ${foodCost} 糧草`);
                         return;
@@ -693,7 +611,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
                       // 計算行軍路徑：從軍隊駐守地到目標城市
                       const startNode = selectedArmy.stationedAt || playerFaction.capital;
                       const path = [startNode, cityId];
-                      dispatch({ type: 'ATTACK', targetNodeId: cityId, troops: selectedArmy.troops, path, armyId: selectedArmy.id });
+                      dispatch({ type: 'ATTACK', targetNodeId: cityId, troops: selectedArmy.troops, path, armyId: selectedArmy.id, supplyMonths });
                       setShowAttackUI(false);
                       setSelectedArmyId(null);
                     }}

@@ -1780,3 +1780,5 @@
 }
 .paper-home .paper-back { border: 0 !important; background: transparent !important; box-shadow: none !important; }
 .mobile-weary b { color: var(--daqi-zhu) !important; }
+.mobile-supply-stepper { display: flex; align-items: center; gap: 10px; }
+.mobile-supply-stepper button { width: 44px; height: 44px; border: 1px solid var(--daqi-rule); border-radius: 4px; background: var(--daqi-paper); color: var(--daqi-ink); font-size: 18px; }

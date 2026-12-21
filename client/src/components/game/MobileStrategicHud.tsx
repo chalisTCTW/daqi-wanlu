@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { supplyFoodCost } from '../../lib/siege';
 import { useGame } from '../../contexts/GameContext';
 import { formatK } from '../../lib/utils';
 import { GAME_CONSTANTS } from '../../../../shared/gameData';
@@ -38,7 +39,8 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
     targetCity.factionId === selectedArmy.factionId || state.factions[selectedArmy.factionId]?.allies.includes(targetCity.factionId)
   ));
   const hostileTarget = Boolean(selectedArmy && targetCity && state.factions[selectedArmy.factionId]?.atWarWith.includes(targetCity.factionId));
-  const attackFoodCost = selectedArmy ? Math.ceil(selectedArmy.troops / 1000) * GAME_CONSTANTS.ATTACK_FOOD_PER_1000 : 0;
+  const [supplyMonths, setSupplyMonths] = useState(3);
+  const attackFoodCost = selectedArmy ? supplyFoodCost(selectedArmy.troops, supplyMonths) : 0;
   const supplyAmount = selectedArmy && playerFaction
     ? Math.min(1000, Math.max(0, (selectedArmy.targetTroops || selectedArmy.troops) - selectedArmy.troops), playerFaction.troops)
     : 0;
@@ -81,6 +83,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         troops: selectedArmy.troops,
         path: [startNode, targetCity.id],
         armyId: selectedArmy.id,
+        supplyMonths,
       });
       setPendingCommand(null);
       closeArmyCommand();
@@ -184,7 +187,17 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
               <div><dt>部隊</dt><dd>{selectedArmy.name} · {formatK(selectedArmy.troops)} 兵 · 戰力 {selectedArmy.power}</dd></div>
               {pendingCommand !== 'supply' && targetCity && <div><dt>目的地</dt><dd>{targetCity.name} · {pendingCommand === 'attack' ? targetFaction?.name || '敵方城池' : '我方／同盟城池'}</dd></div>}
               <div><dt>{pendingCommand === 'attack' ? '糧草成本' : pendingCommand === 'supply' ? '補充兵力' : '行軍效果'}</dt><dd>{pendingCommand === 'attack' ? `${formatK(attackFoodCost)} 糧草（現有 ${formatK(playerFaction?.food || 0)}）` : pendingCommand === 'supply' ? `由預備兵補入 ${formatK(supplyAmount)} 人（現有預備兵 ${formatK(playerFaction?.troops || 0)}）。` : '部隊將依現有道路前往並駐守目標城池。'}</dd></div>
-              <div><dt>後果</dt><dd>{pendingCommand === 'attack' ? '將建立行軍與攻城任務；若路線遇到第一座敵方城池，會先以該城為目標。' : pendingCommand === 'supply' ? '新補入兵馬的戰力視為 60，將依既有規則拉低整體戰力，需再由軍府訓練恢復。' : '原本的部署行軍會被新的駐守命令取代。'}</dd></div>
+              {pendingCommand === 'attack' && (
+                <div>
+                  <dt>隨軍糧草</dt>
+                  <dd className="mobile-supply-stepper">
+                    <button aria-label="減少隨軍糧草" onClick={() => setSupplyMonths((m) => Math.max(1, m - 1))}>−</button>
+                    <b>{supplyMonths} 個月</b>
+                    <button aria-label="增加隨軍糧草" onClick={() => setSupplyMonths((m) => Math.min(12, m + 1))}>＋</button>
+                  </dd>
+                </div>
+              )}
+              <div><dt>後果</dt><dd>{pendingCommand === 'attack' ? '抵達後可選圍城或強攻；路上的敵方關隘須先攻破。糧盡則士氣崩落、兵卒逃散。' : pendingCommand === 'supply' ? '新補入兵馬的戰力視為 60，將依既有規則拉低整體戰力，需再由軍府訓練恢復。' : '原本的部署行軍會被新的駐守命令取代。'}</dd></div>
             </dl>
             <div className="mobile-command-confirm-actions">
               <button onClick={() => setPendingCommand(null)}>取消</button>

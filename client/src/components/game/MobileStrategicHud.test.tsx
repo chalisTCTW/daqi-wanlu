@@ -38,7 +38,7 @@ describe('MobileStrategicHud 高風險命令確認', () => {
     fireEvent.click(screen.getByRole('button', { name: '出征' }));
     expect(screen.getByText('第 3 步：確認命令')).toBeTruthy();
     expect(screen.getByText(/糧草成本/)).toBeTruthy();
-    expect(screen.getByText(/將建立行軍與攻城任務/)).toBeTruthy();
+    expect(screen.getByText(/抵達後可選圍城或強攻/)).toBeTruthy();
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ATTACK' }));
 
     fireEvent.click(screen.getByRole('button', { name: '確認並出征' }));

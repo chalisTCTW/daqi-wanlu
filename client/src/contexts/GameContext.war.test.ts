@@ -49,9 +49,9 @@ function makeCapitalSiegeState(previousWarCount: number): GameState {
 }
 
 describe('Phase 37 戰爭與舊存檔相容規則', () => {
-  it('應維持六項攻城計謀與四項守城計謀的正式名稱', () => {
-    expect(SIEGE_TACTICS).toEqual(['沖城', '水淹', '火攻', '斷糧', '離間', '勸降']);
-    expect(DEFENSE_TACTICS).toEqual(['壘石', '募兵', '水淹', '離間']);
+  it('攻守城計謀分為圍城與強攻兩組', () => {
+    expect(SIEGE_TACTICS).toEqual(['火攻', '搶糧', '離間', '納叛', '鼓舞', '衝城', '水淹', '勸降']);
+    expect(DEFENSE_TACTICS).toEqual(['夜襲', '劫糧', '配給', '民兵', '壘石', '火油', '人和']);
   });
 
   it('載入舊存檔時應補正新都、首都旗標、戰爭統計與計謀紀錄', () => {
@@ -76,9 +76,9 @@ describe('Phase 37 戰爭與舊存檔相容規則', () => {
     expect(normalized.factions.an.warStats.han).toMatchObject({ consecutiveAttackFailures: 0, citiesLostInWar: 0, totalTroopsLost: 0, initialTroops: 12000 });
     expect(normalized.factions.an.warHistory).toEqual({ han: 1 });
     expect(normalized.factions.han.warHistory).toEqual({ an: 1 });
-    expect(normalized.battles.legacyBattle.tactics).toEqual(['沖城', '火攻']);
-    expect(normalized.battles.legacyBattle.appliedSiegeTactics).toEqual([]);
-    expect(normalized.battles.legacyBattle.defenseTactics).toEqual(['壘石', '募兵', '離間']);
+    expect(normalized.battles.legacyBattle.tactics).toEqual(['衝城', '火攻']);
+    expect(normalized.battles.legacyBattle.appliedSiegeTactics).toEqual(['衝城', '火攻']);
+    expect(normalized.battles.legacyBattle.defenseTactics).toEqual(['壘石', '民兵', '人和']);
   });
 
   it.each([
@@ -175,32 +175,43 @@ describe('Phase 37 戰爭與舊存檔相容規則', () => {
     expect(resolved.factions.defender.peaceCooldownUntil?.attacker).toBeGreaterThan(gameClockMs(resolved));
   });
 
-  it('攻城計謀應限制每種一次、一般將領按智謀上限、神級將領可使用六項', () => {
-    const normalState = {
-      armies: { army: { id: 'army', generalTalentId: 'normal' } },
-      recruitedTalents: { normal: { id: 'normal', attrs: ['文'], strategy: 3 } },
-      battles: { battle: { id: 'battle', armyId: 'army', status: 'attacking', tactics: [], defenseTactics: [] } },
-    } as unknown as GameState;
-    const first = reducer(normalState, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '水淹' });
-    const duplicate = reducer(first, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '水淹' });
-    const third = reducer(reducer(duplicate, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '火攻' }), { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '斷糧' });
-    const overLimit = reducer(third, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '沖城' });
-    const divineOnly = reducer(third, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '離間' });
+  it('攻城計謀依圍城／強攻分組，每種限用一次，次數依將領智略', () => {
+    const makeState = (strategy: number, mode: 'blockade' | 'storm') => ({
+      era: 'tianming',
+      logs: [],
+      factions: { a: { id: 'a', name: '攻方', warStats: {} }, d: { id: 'd', name: '守方', warStats: {} } },
+      cities: { c: { id: 'c', name: '目標城', factionId: 'd', level: 4, garrisonTroops: 2000, durability: 40000, maxDurability: 40000, population: 50000, siegeStores: 5 } },
+      armies: { army: { id: 'army', generalTalentId: 'g' } },
+      recruitedTalents: { g: { id: 'g', attrs: ['兵'], strategy } },
+      battles: { battle: { id: 'battle', armyId: 'army', attackerFaction: 'a', targetNodeId: 'c', status: 'attacking', troops: 10000, tactics: [], defenseTactics: [], siegeMode: mode, attackerSupply: 3, attackerMorale: 70, defenderMorale: 60 } },
+    } as unknown as GameState);
 
-    expect(duplicate.battles.battle.tactics).toEqual(['水淹']);
-    expect(overLimit.battles.battle.tactics).toEqual(['水淹', '火攻', '斷糧']);
-    expect(divineOnly.battles.battle.tactics).toEqual(['水淹', '火攻', '斷糧']);
+    const blockade = makeState(2, 'blockade');
+    const burned = reducer(blockade, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '火攻' });
+    expect(burned.cities.c.siegeStores).toBe(4);
+    expect(reducer(burned, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '火攻' }).battles.battle.tactics).toEqual(['火攻']);
+    expect(reducer(burned, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '鼓舞' }).battles.battle.tactics).toEqual(['火攻']);
+    const second = reducer(burned, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '離間' });
+    expect(second.battles.battle.defenderMorale).toBe(40);
+    expect(reducer(second, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '搶糧' }).battles.battle.tactics).toEqual(['火攻', '離間']);
 
-    const divineState = {
-      armies: { army: { id: 'army', generalTalentId: 'divine' } },
-      recruitedTalents: { divine: { id: 'divine', attrs: ['神'], strategy: 5 } },
-      battles: { battle: { id: 'battle', armyId: 'army', status: 'attacking', tactics: [], defenseTactics: [] } },
+    const defended = reducer(blockade, { type: 'USE_DEFENSE_TACTIC', battleId: 'battle', tactic: '劫糧' });
+    expect(defended.battles.battle.attackerSupply).toBe(2);
+    expect(reducer(defended, { type: 'USE_DEFENSE_TACTIC', battleId: 'battle', tactic: '壘石' }).battles.battle.defenseTactics).toEqual(['劫糧']);
+  });
+
+  it('勸降在守軍、士氣、存糧兩項見底時必定成功', () => {
+    const state = {
+      era: 'tianming',
+      logs: [],
+      factions: { a: { id: 'a', name: '攻方', warStats: {} }, d: { id: 'd', name: '守方', warStats: {} } },
+      cities: { c: { id: 'c', name: '目標城', factionId: 'd', level: 4, garrisonTroops: 0, durability: 40000, maxDurability: 40000, population: 50000, siegeStores: 0 } },
+      armies: { army: { id: 'army' } },
+      recruitedTalents: {},
+      battles: { battle: { id: 'battle', armyId: 'army', attackerFaction: 'a', targetNodeId: 'c', status: 'attacking', troops: 10000, tactics: [], defenseTactics: [], siegeMode: 'storm', defenderMorale: 40 } },
     } as unknown as GameState;
-    const completed = SIEGE_TACTICS.reduce(
-      (current, tactic) => reducer(current, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic }),
-      divineState,
-    );
-    expect(completed.battles.battle.tactics).toEqual([...SIEGE_TACTICS]);
+    const result = reducer(state, { type: 'USE_SIEGE_TACTIC', battleId: 'battle', tactic: '勸降' });
+    expect(result.cities.c.durability).toBe(0);
   });
 });
 

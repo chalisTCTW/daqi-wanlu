@@ -2,6 +2,7 @@ import React, { createContext, useContext, useReducer, useRef, useEffect, useCal
 import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, CITY_SIZE, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
 import { getPassOnEdge, passRuleFor, type PassRule } from '../lib/passes';
+import { SIEGE, SIEGE_TACTIC_INFO, aiPreferredMode, attackTacticPoints, cityLevelBonus, cityStores, cityStoresMax, defenseTacticPoints, initialAttackMorale, initialDefenseMorale, moraleFactor, supplyFoodCost, surrenderConditionsMet, type SiegeMode } from '../lib/siege';
 export { getPassOnEdge, passRuleFor, type PassRule } from '../lib/passes';
 import { ECONOMY, STABILITY, WEARINESS, cityUpgradeCost, cityUpgradeSeconds, corveeStabilityPerMonth, distributePopulation, farmUpgradeCost, foodStabilityFactor, levelForPopulation, mobilizationCap, monthlyGrowth, monthlyRecruitLimit, planInitialFarms, populationCapacity, stabilityFactor, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs, migrateLegacyDeadline, migrateLegacyTimestamp } from '../lib/gameClock';
@@ -78,6 +79,8 @@ export interface CityState {
   stability: number;       // 城池穩定度 0-100，預設100
   /** 鎮撫或安撫後的下次可操作月份序號（gameYear * 12 + gameMonth），每次共用半年冷卻。 */
   stabilityActionCooldownUntil?: number;
+  /** 城內存糧（可守月數）；未圍城時每月回補。 */
+  siegeStores?: number;
   isConquered?: boolean;    // 是否為新征服的城池（用於半年恢復邏輯）
   isNewCity?: boolean;      // 是否為新建城池（區分新建與升級）
   /** 工程類型；用於讓自訂新城在跨版本載入後仍可正確落成。 */
@@ -366,10 +369,16 @@ export interface BattleState {
   isGarrisonInterception?: boolean; // 城內中央軍攔截所建立的暫時遭遇戰資料
   retreatTargetStep?: number;  // 撤退目標步驟索引
   isAmbush?: boolean;          // 和談後由玩家確認的單次突襲；攻陷後立即停止行動
+  /** 圍城（斷糧耗守）或強攻（破牆接戰）。 */
+  siegeMode?: 'blockade' | 'storm';
+  /** 攻方隨軍糧草（月）。 */
+  attackerSupply?: number;
+  attackerMorale?: number;
+  defenderMorale?: number;
 }
 
-export const SIEGE_TACTICS = ['沖城', '水淹', '火攻', '斷糧', '離間', '勸降'] as const;
-export const DEFENSE_TACTICS = ['壘石', '募兵', '水淹', '離間'] as const;
+export const SIEGE_TACTICS = ['火攻', '搶糧', '離間', '納叛', '鼓舞', '衝城', '水淹', '勸降'] as const;
+export const DEFENSE_TACTICS = ['夜襲', '劫糧', '配給', '民兵', '壘石', '火油', '人和'] as const;
 export const DIVINE_SIEGE_TACTICS = new Set<string>(['離間', '勸降']);
 
 // 兩軍相遇遭遇戰資料
@@ -964,7 +973,7 @@ export type GameAction =
   | { type: 'DISMISS_HEGEMON_TAKEOVER_NOTIFICATION'; declareWar: boolean }
   | { type: 'DISMISS_MEDIATION_NOTIFICATION' }
   | { type: 'DISMISS_VASSAL_BREAKAWAY_NOTIFICATION' }
-  | { type: 'ATTACK'; targetNodeId: string; troops: number; path: string[]; armyId?: string; tactics?: string[] }
+  | { type: 'ATTACK'; targetNodeId: string; troops: number; path: string[]; armyId?: string; tactics?: string[]; supplyMonths?: number }
   | { type: 'AI_ACTION'; factionId: string; action: any }
   | { type: 'ADD_LOG'; text: string; logType: 'info' | 'war' | 'diplo' | 'build' }
   // 朝廷系統
@@ -1010,7 +1019,8 @@ export type GameAction =
   | { type: 'ADVANCE_TUTORIAL'; tutorialType: TutorialId; step: number }
   | { type: 'DISMISS_TUTORIAL_CONTEXT' }
   // 攻城/守城通知
-  | { type: 'CONFIRM_SIEGE'; battleId: string }
+  | { type: 'CONFIRM_SIEGE'; battleId: string; mode?: 'blockade' | 'storm' }
+  | { type: 'SET_SIEGE_MODE'; battleId: string; mode: 'blockade' | 'storm' }
   | { type: 'DISMISS_SIEGE_NOTIFICATION' }
   | { type: 'CONFIRM_AMBUSH'; battleId: string }
   | { type: 'DISMISS_AMBUSH_NOTIFICATION' }
@@ -1246,9 +1256,9 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
   }])) as Record<string, RecruitedTalent>;
   const battles = Object.fromEntries(Object.entries(savedState.battles || {}).map(([battleId, battle]) => [battleId, {
     ...battle,
-    tactics: Array.from(new Set((battle.tactics || []).map((tactic) => tactic === '衝城' ? '沖城' : tactic))),
-    appliedSiegeTactics: Array.from(new Set(battle.appliedSiegeTactics || [])),
-    defenseTactics: (battle.defenseTactics || []).map((tactic) => ({ '衝城': '壘石', '勸降': '募兵', '火攻': '離間' }[tactic] || tactic)),
+    tactics: Array.from(new Set((battle.tactics || []).map((tactic) => ({ 沖城: '衝城', 斷糧: '搶糧' } as Record<string, string>)[tactic] || tactic))),
+    appliedSiegeTactics: Array.from(new Set((battle.tactics || []).map((tactic) => ({ 沖城: '衝城', 斷糧: '搶糧' } as Record<string, string>)[tactic] || tactic))),
+    defenseTactics: Array.from(new Set((battle.defenseTactics || []).map((tactic) => ({ 衝城: '壘石', 勸降: '民兵', 火攻: '人和', 募兵: '民兵', 水淹: '火油', 離間: '人和' } as Record<string, string>)[tactic] || tactic))),
   }]));
   const characterCodex = { ...(savedState.characterCodex || {}) };
   const playerTalentIds = new Set((savedState.playerFactionId ? courtTalents[savedState.playerFactionId] : [])?.map((talent) => talent.talentId) || []);
@@ -2133,7 +2143,7 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
       return { ...state, pendingVassalBreakawayNotification: undefined };
     }
     case 'ATTACK': {
-      return startAttack(state, action.targetNodeId, action.troops, action.path, action.armyId, action.tactics);
+      return startAttack(state, action.targetNodeId, action.troops, action.path, action.armyId, action.tactics, action.supplyMonths);
     }
     case 'ADD_LOG': {
       const newLog = { id: `log-${Date.now()}-${Math.random()}`, text: action.text, time: Date.now(), type: action.logType };
@@ -2452,11 +2462,12 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
     case 'CONFIRM_SIEGE': {
       const battle = state.battles[action.battleId];
       if (!battle || battle.status !== 'arrived') return state;
+      const siegeCity = state.cities[battle.targetNodeId];
       return {
         ...state,
         battles: {
           ...state.battles,
-          [action.battleId]: { ...battle, status: 'attacking' as const },
+          [action.battleId]: { ...battle, status: 'attacking' as const, siegeMode: action.mode || 'storm', defenderMorale: battle.defenderMorale ?? initialDefenseMorale(siegeCity?.stability) },
         },
         pendingSiegeNotification: undefined,
         phase: 'playing',
@@ -2547,37 +2558,17 @@ function reduceGameStateRules(state: GameState, action: GameAction): GameState {
         pendingCodexNotifications: remainingNotifications,
       };
     }
-    case 'USE_SIEGE_TACTIC': {
+    case 'SET_SIEGE_MODE': {
       const battle = state.battles[action.battleId];
-      if (!battle || battle.status !== 'attacking') return state;
-      const army = state.armies[battle.armyId];
-      const general = army?.generalTalentId ? (getEraTalents(state.era).find(t => t.id === army.generalTalentId) || state.recruitedTalents[army.generalTalentId]) : null;
-      const isDivine = !!general?.attrs.includes('神');
-      const maxUses = isDivine ? 6 : Math.min(5, Math.max(1, general?.strategy || 1));
-      const usedTactics = battle.tactics || [];
-      if (!general || !SIEGE_TACTICS.includes(action.tactic as typeof SIEGE_TACTICS[number])) return state;
-      if (DIVINE_SIEGE_TACTICS.has(action.tactic) && !isDivine) return state;
-      if (usedTactics.includes(action.tactic) || usedTactics.length >= maxUses) return state;
-      const newTactics = [...usedTactics, action.tactic];
-      return {
-        ...state,
-        battles: {
-          ...state.battles,
-          [action.battleId]: { ...battle, tactics: newTactics },
-        },
-      };
+      if (!battle || battle.status !== 'attacking' || battle.targetPassId) return state;
+      if (battle.attackerFaction !== state.playerFactionId) return state;
+      return { ...state, battles: { ...state.battles, [battle.id]: { ...battle, siegeMode: action.mode } } };
+    }
+    case 'USE_SIEGE_TACTIC': {
+      return applySiegeTactic(state, action.battleId, action.tactic, 'attack');
     }
     case 'USE_DEFENSE_TACTIC': {
-      const battle = state.battles[action.battleId];
-      if (!battle || battle.status !== 'attacking') return state;
-      const newDefenseTactics = [...(battle.defenseTactics || []), action.tactic];
-      return {
-        ...state,
-        battles: {
-          ...state.battles,
-          [action.battleId]: { ...battle, defenseTactics: newDefenseTactics },
-        },
-      };
+      return applySiegeTactic(state, action.battleId, action.tactic, 'defense');
     }
     case 'DEPLOY_ARMY': {
       const army = state.armies[action.armyId];
@@ -2953,6 +2944,163 @@ function createCityRebellion(state: GameState, factionId: string, cityId: string
 }
 
 /** 每月經濟結算：厭戰、穩定度、人口、徵兵、逃兵與民變。 */
+function siegeGeneralStars(state: GameState, battle: BattleState): { stars: number; divine: boolean } {
+  const army = state.armies[battle.armyId];
+  const general = army?.generalTalentId ? (getEraTalents(state.era).find((t) => t.id === army.generalTalentId) || state.recruitedTalents[army.generalTalentId]) : null;
+  return { stars: general?.strategy || 1, divine: Boolean(general?.attrs?.includes('神')) };
+}
+
+function recordSiegeLoss(state: GameState, factionId: string, enemyId: string, amount: number): void {
+  const stats = state.factions[factionId]?.warStats?.[enemyId];
+  if (stats && amount > 0) stats.totalTroopsLost += amount;
+}
+
+/** 施放攻守城計謀：效果即時生效，每種每場限用一次，總次數受將領智略或城級限制。 */
+function applySiegeTactic(state: GameState, battleId: string, tactic: string, side: 'attack' | 'defense'): GameState {
+  const battle = state.battles[battleId];
+  const info = SIEGE_TACTIC_INFO[tactic];
+  if (!battle || !info || info.side !== side || battle.status !== 'attacking' || battle.targetPassId) return state;
+  const city = state.cities[battle.targetNodeId];
+  if (!city) return state;
+  const mode: SiegeMode = battle.siegeMode || 'storm';
+  if (info.mode !== mode) return state;
+  const used = side === 'attack' ? (battle.tactics || []) : (battle.defenseTactics || []);
+  const { stars, divine } = siegeGeneralStars(state, battle);
+  const points = side === 'attack' ? attackTacticPoints(stars, divine) : defenseTacticPoints(city.level);
+  if (used.includes(tactic) || used.length >= points) return state;
+
+  const next: GameState = structuredClone(state);
+  const b = next.battles[battleId];
+  const c = next.cities[battle.targetNodeId];
+  const attackerName = next.factions[b.attackerFaction]?.name || '攻方';
+  const defenderName = next.factions[c.factionId]?.name || '守方';
+  let note = info.text;
+  switch (tactic) {
+    case '火攻': c.siegeStores = Math.max(0, cityStores(c) - 1); break;
+    case '搶糧': b.attackerSupply = (b.attackerSupply ?? 0) + 1; c.siegeStores = Math.max(0, cityStores(c) - 0.5); break;
+    case '離間': b.defenderMorale = Math.max(0, (b.defenderMorale ?? SIEGE.BASE_DEFENSE_MORALE) - 20); break;
+    case '納叛': {
+      const turned = Math.floor((c.garrisonTroops || 0) * 0.2);
+      c.garrisonTroops = (c.garrisonTroops || 0) - turned;
+      b.troops += turned;
+      break;
+    }
+    case '鼓舞': b.attackerMorale = Math.min(100, (b.attackerMorale ?? 70) + 15); break;
+    case '衝城': c.durability = Math.max(0, c.durability - c.maxDurability * 0.15 * Math.max(0.2, stars * 0.2)); break;
+    case '水淹': {
+      const drowned = Math.floor((c.garrisonTroops || 0) * 0.2);
+      c.garrisonTroops = (c.garrisonTroops || 0) - drowned;
+      recordSiegeLoss(next, c.factionId, b.attackerFaction, drowned);
+      break;
+    }
+    case '勸降': {
+      const met = surrenderConditionsMet(c, b);
+      const success = met >= 2 || Math.random() < 0.1 * stars;
+      if (success) {
+        c.garrisonTroops = 0;
+        c.durability = 0;
+        note = `${c.name}開城請降`;
+      } else {
+        b.attackerMorale = Math.max(0, (b.attackerMorale ?? 70) + SIEGE.SURRENDER_FAIL_MORALE);
+        note = `${c.name}拒降，我軍士氣受挫`;
+      }
+      break;
+    }
+    case '夜襲': {
+      const lost = Math.floor(b.troops * 0.05);
+      b.troops -= lost;
+      b.attackerMorale = Math.max(0, (b.attackerMorale ?? 70) - 10);
+      recordSiegeLoss(next, b.attackerFaction, c.factionId, lost);
+      break;
+    }
+    case '劫糧': b.attackerSupply = Math.max(0, (b.attackerSupply ?? 0) - 1); break;
+    case '配給': c.siegeStores = cityStores(c) + 1; break;
+    case '民兵': {
+      const levy = Math.floor(c.population * 0.01);
+      c.population -= levy;
+      c.garrisonTroops = (c.garrisonTroops || 0) + levy;
+      break;
+    }
+    case '壘石': c.durability = Math.min(c.maxDurability, c.durability + c.maxDurability * 0.15); break;
+    case '火油': {
+      const lost = Math.floor(b.troops * 0.08);
+      b.troops -= lost;
+      recordSiegeLoss(next, b.attackerFaction, c.factionId, lost);
+      break;
+    }
+    case '人和': b.defenderMorale = Math.min(100, (b.defenderMorale ?? SIEGE.BASE_DEFENSE_MORALE) + 15); break;
+  }
+  if (side === 'attack') {
+    b.tactics = [...used, tactic];
+    b.appliedSiegeTactics = [...(b.appliedSiegeTactics || []), tactic];
+  } else {
+    b.defenseTactics = [...used, tactic];
+  }
+  next.logs = [...next.logs.slice(-50), {
+    id: `log-${Date.now()}-${Math.random()}`,
+    text: `${side === 'attack' ? attackerName : defenderName}於${c.name}施「${tactic}」：${note}`,
+    time: Date.now(),
+    type: 'war',
+  }];
+  return next;
+}
+
+/** 每月圍城結算：軍糧、城內存糧、士氣、斷糧逃散；未受圍城池回補存糧。 */
+function settleSiegesMonth(state: GameState): void {
+  const besieged = new Set<string>();
+  for (const battle of Object.values(state.battles)) {
+    if (battle.status !== 'attacking' || battle.targetPassId || battle.isDeployment || battle.isReinforcement) continue;
+    const city = state.cities[battle.targetNodeId];
+    if (!city) continue;
+    besieged.add(city.id);
+    const b = { ...battle };
+    const c = { ...city };
+    const attackerAI = state.factions[b.attackerFaction]?.isAI;
+    if (!b.siegeMode) b.siegeMode = attackerAI ? aiPreferredMode(b.troops, c.garrisonTroops || 0, c.level, b.attackerSupply ?? SIEGE.DEFAULT_SUPPLY_MONTHS, cityStores(c)) : 'storm';
+    if (attackerAI && b.siegeMode === 'blockade' && (b.attackerSupply ?? 0) < cityStores(c) + 2) b.siegeMode = 'storm';
+    b.defenderMorale = b.defenderMorale ?? initialDefenseMorale(c.stability);
+    b.attackerMorale = b.attackerMorale ?? initialAttackMorale(state.factions[b.attackerFaction]?.warWeariness);
+
+    c.siegeStores = Math.max(0, cityStores(c) - (b.siegeMode === 'blockade' ? SIEGE.BLOCKADE_STORES_PER_MONTH : SIEGE.STORM_STORES_PER_MONTH));
+    if (c.siegeStores <= 0) {
+      b.defenderMorale = Math.max(0, b.defenderMorale + SIEGE.STARVING_MORALE);
+      const starved = Math.floor((c.garrisonTroops || 0) * SIEGE.STARVING_GARRISON_LOSS);
+      c.garrisonTroops = (c.garrisonTroops || 0) - starved;
+      recordSiegeLoss(state, c.factionId, b.attackerFaction, starved);
+    }
+
+    b.attackerSupply = Math.max(0, (b.attackerSupply ?? SIEGE.DEFAULT_SUPPLY_MONTHS) - 1);
+    b.attackerMorale = Math.max(0, b.attackerMorale + SIEGE.FATIGUE_MORALE);
+    if (b.attackerSupply <= 0) {
+      b.attackerMorale = Math.max(0, b.attackerMorale + SIEGE.NO_SUPPLY_MORALE);
+      const deserted = Math.floor(b.troops * SIEGE.NO_SUPPLY_DESERT);
+      b.troops -= deserted;
+      recordSiegeLoss(state, b.attackerFaction, c.factionId, deserted);
+    }
+
+    if (b.siegeMode === 'blockade' && (b.defenderMorale <= 0 || (c.siegeStores <= 0 && (c.garrisonTroops || 0) <= 0))) {
+      c.garrisonTroops = 0;
+      c.durability = 0;
+      state.logs = [...state.logs.slice(-50), { id: `log-${Date.now()}-${Math.random()}`, text: `${c.name}糧盡援絕，開城投降。`, time: Date.now(), type: 'war' }];
+    } else if (b.attackerMorale <= 0 || b.troops < 1) {
+      b.status = 'retreating';
+      b.progress = 0;
+      b.retreatTargetStep = Math.max(0, b.currentStep - 1);
+      state.logs = [...state.logs.slice(-50), { id: `log-${Date.now()}-${Math.random()}`, text: `${state.factions[b.attackerFaction]?.name || '攻方'}圍攻${c.name}士氣崩潰，被迫撤軍。`, time: Date.now(), type: 'war' }];
+      const stats = state.factions[b.attackerFaction]?.warStats?.[c.factionId];
+      if (stats) stats.consecutiveAttackFailures += 1;
+    }
+    state.battles[battle.id] = b;
+    state.cities[city.id] = c;
+  }
+  for (const city of Object.values(state.cities)) {
+    if (besieged.has(city.id)) continue;
+    const max = cityStoresMax(city.level);
+    const stores = cityStores(city);
+    if (stores < max) state.cities[city.id] = { ...city, siegeStores: Math.min(max, stores + SIEGE.STORES_REFILL_PER_MONTH) };
+  }
+}
+
 function settlePassOwnership(state: GameState): void {
   const contested = new Set(Object.values(state.battles).map((battle) => battle.targetPassId).filter(Boolean));
   for (const pass of Object.values(state.passes || {})) {
@@ -2978,6 +3126,7 @@ function settlePassOwnership(state: GameState): void {
 export function settleEconomyMonth(state: GameState): GameState {
   const monthIndex = Math.floor(state.elapsedSeconds / GAME_CONSTANTS.TIME_PER_MONTH);
   settlePassOwnership(state);
+  settleSiegesMonth(state);
   const farmProductionByCity = getFarmProductionByCity(state);
   const besieged = new Set(
     Object.values(state.battles)
@@ -5014,30 +5163,28 @@ function processBattleTick(
       const attackerGeneral = attackerArmy?.generalTalentId
         ? (getEraTalents(newState.era).find(t => t.id === attackerArmy.generalTalentId) || newState.recruitedTalents[attackerArmy.generalTalentId])
         : null;
-      const strategyStars = attackerGeneral?.strategy || 1;
-      const strategyMultiplier = strategyStars * 0.2; // 五星=1.0，四星=0.8，三星=0.6，二星=0.4，一星=0.2
-      const tacticDamage = tacticsApplied.length * 0.15 * strategyMultiplier * targetCity.maxDurability;
-      effectiveDurability = Math.max(0, effectiveDurability - tacticDamage);
-      const armyPower = army?.power || 60;
-      const siegeDamage = armyPower * 5 * deltaSeconds + (tacticDamage > 0 ? tacticDamage : 0);
-      // 守城計謀：對攻方軍隊造成傷亡（不破壞自己城防）
-      const defenseTacticDamage = defenseTacticsApplied.length * 0.15 * battle.troops; // 每個計謀對攻方造成15%傷亡
-      let battleTroopsAfterDefense = Math.max(0, battle.troops - defenseTacticDamage);
-      if (defenseTacticsApplied.length > 0) {
-        defenseTacticsApplied = [];
-      }
+      void attackerGeneral; void tacticsApplied;
+      // 計謀已於施放時即時結算；此處只依圍城／強攻模式計算接戰。
+      const storming = (battle.siegeMode || 'storm') === 'storm';
+      const levelBonus = cityLevelBonus(targetCity.level);
+      const attackFactor = moraleFactor(battle.attackerMorale);
+      const defendFactor = moraleFactor(battle.defenderMorale);
+      const siegeDamage = storming ? battle.troops * SIEGE.STORM_DURABILITY_PER_TROOP * attackFactor / levelBonus * deltaSeconds : 0;
+      const wallLosses = storming ? targetCity.level * SIEGE.WALL_KILL_PER_LEVEL * defendFactor * deltaSeconds : 0;
+      let battleTroopsAfterDefense = Math.max(0, battle.troops - wallLosses);
+      recordSiegeLoss(newState, battle.attackerFaction, targetCity.factionId, wallLosses);
+      const moraleAfterLoss = (lost: number) => Math.max(0, (battle.attackerMorale ?? 70) - (battle.troops > 0 ? (lost / battle.troops) * 100 * SIEGE.LOSS_MORALE_PER_PERCENT : 0));
       // 先消耗守軍（garrisonTroops），守軍耗盡才消耗城池耐久
       const currentGarrison = targetCity.garrisonTroops || 0;
       if (currentGarrison > 0) {
-        // 守軍戰力60，每tick消耗攻方兵力
-        const garrisonPower = 60;
-        const garrisonDamage = siegeDamage; // 攻方對守軍的傷害
+        const garrisonDamage = storming ? battle.troops * SIEGE.STORM_GARRISON_KILL_RATE * attackFactor * deltaSeconds : 0;
         const newGarrison = Math.max(0, currentGarrison - garrisonDamage);
-        // 守軍也對攻方造成傷害
-        const attackerLosses = garrisonPower * currentGarrison * 0.0001 * deltaSeconds;
+        const attackerLosses = storming ? currentGarrison * SIEGE.GARRISON_KILL_RATE * levelBonus * defendFactor * deltaSeconds : 0;
+        recordSiegeLoss(newState, battle.attackerFaction, targetCity.factionId, attackerLosses);
+        recordSiegeLoss(newState, targetCity.factionId, battle.attackerFaction, currentGarrison - newGarrison);
         const newBattleTroops = Math.max(0, battleTroopsAfterDefense - attackerLosses);
         newState.cities[battle.targetNodeId] = { ...targetCity, garrisonTroops: newGarrison };
-        newState.battles[battleId] = { ...battle, troops: newBattleTroops, progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
+        newState.battles[battleId] = { ...battle, troops: newBattleTroops, attackerMorale: moraleAfterLoss(attackerLosses + wallLosses), progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
         // 同步更新 armies 中的 troops（直接用 newBattleTroops 覆蓋，避免重複累加）
         if (battle.armyId && newState.armies[battle.armyId]) {
           const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
@@ -5286,7 +5433,7 @@ function processBattleTick(
         }
       } else {
         newState.cities[battle.targetNodeId] = { ...targetCity, durability: newDurability };
-        newState.battles[battleId] = { ...battle, troops: battleTroopsAfterDefense, progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
+        newState.battles[battleId] = { ...battle, troops: battleTroopsAfterDefense, attackerMorale: moraleAfterLoss(wallLosses), progress: battle.progress + (100 / 15) * deltaSeconds, tactics: usedSiegeTactics, appliedSiegeTactics, defenseTactics: defenseTacticsApplied };
         // 同步更新 armies 中的 troops
         if (battle.armyId && newState.armies[battle.armyId]) {
           const aInfo = ARMY_TIERS[newState.armies[battle.armyId].tier - 1];
@@ -6248,7 +6395,7 @@ function breakRelations(state: GameState, fromFaction: string, toFaction: string
     }],
   };
 }
-function startAttack(state: GameState, targetNodeId: string, troops: number, path: string[], armyId?: string, tactics: string[] = []): GameState {
+function startAttack(state: GameState, targetNodeId: string, troops: number, path: string[], armyId?: string, tactics: string[] = [], supplyMonths: number = SIEGE.DEFAULT_SUPPLY_MONTHS): GameState {
   let resolvedTargetNodeId = targetNodeId;
   let targetCity = state.cities[resolvedTargetNodeId];
   let targetFactionId = targetCity?.factionId;
@@ -6283,8 +6430,8 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
   if (!targetCity || !targetFactionId) return state;
   const finalPath = computedPath.slice(0, computedPath.indexOf(resolvedTargetNodeId) + 1);
 
-  // Calculate attack food cost: 1000 food per 1000 troops
-  const attackFoodCost = Math.ceil(troops / 1000) * GAME_CONSTANTS.ATTACK_FOOD_PER_1000;
+  const carriedMonths = Math.max(1, Math.min(SIEGE.MAX_SUPPLY_MONTHS, Math.round(supplyMonths || SIEGE.DEFAULT_SUPPLY_MONTHS)));
+  const attackFoodCost = supplyFoodCost(troops, carriedMonths);
   if (attackerFaction.food < attackFoodCost) return state;
 
   const battleId = `battle-${Date.now()}`;
@@ -6312,6 +6459,8 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     tactics: [],
     defenseTactics: [],
     status: finalPath.length > 1 ? 'marching' : 'attacking',
+    attackerSupply: carriedMonths,
+    attackerMorale: initialAttackMorale(attackerFaction.warWeariness),
   };
   const firstPass = finalPath.length > 1 ? getPassOnEdge(state.passes, finalPath[0], finalPath[1]) : undefined;
   if (firstPass && passRuleFor(state, attackerFaction.id, firstPass, 'attack') === 'siege') {
@@ -6336,7 +6485,7 @@ function startAttack(state: GameState, targetNodeId: string, troops: number, pat
     },
     logs: [...state.logs.slice(-50), {
       id: `log-${Date.now()}-${Math.random()}`,
-      text: `${attackerFaction.name}的${army.name}${troops}人出兵攻打${state.factions[targetFactionId]?.name || targetFactionId}的${targetCity.name || resolvedTargetNodeId}（消耗糧草${attackFoodCost}）`,
+      text: `${attackerFaction.name}的${army.name}${troops}人攜糧${carriedMonths}月出兵攻打${state.factions[targetFactionId]?.name || targetFactionId}的${targetCity.name || resolvedTargetNodeId}（消耗糧草${attackFoodCost}）`,
       time: Date.now(),
       type: 'war',
     }],

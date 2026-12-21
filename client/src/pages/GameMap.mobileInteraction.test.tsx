@@ -120,7 +120,7 @@ describe('GameMap 行動戰略觸控流程', () => {
   });
 
   it.each([
-    ['pendingSiegeNotification', '展開目標城防細節', '展開攻城', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-siege' })],
+    ['pendingSiegeNotification', '展開目標城防細節', '強攻', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-siege' })],
     ['pendingAmbushNotification', '展開突襲細節', '發起突襲', (state: any, army: any, enemyCity: any) => ({ armyName: army.name, targetName: enemyCity.name, targetNodeId: enemyCity.id, battleId: 'test-ambush' })],
     ['pendingEncounterResultNotification', '展開野戰細節', '確認', () => ({ outcome: 'victory', armyName: '測試軍', losses: 120, destinationName: '倉見府' })],
     ['pendingSiegeResultNotification', '展開攻城細節', '確認戰果', (state: any, army: any, enemyCity: any) => ({ outcome: 'victory', attackerFactionId: 'xiao', defenderFactionId: enemyCity.factionId, attackerArmyName: army.name, targetName: enemyCity.name, targetKind: 'city' })],

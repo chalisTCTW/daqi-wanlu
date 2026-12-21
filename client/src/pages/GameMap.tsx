@@ -17,6 +17,7 @@ import { useStrategicLayout } from '../hooks/useStrategicLayout';
 import { MOBILE_UI_SCALE_STORAGE_KEY, readMobileUiScale, saveNumberPreference } from '../lib/mobilePreferences';
 import { media } from '../lib/media';
 import { routeInformationalNotice } from '../lib/informationalNotices';
+import { cityStores } from '../lib/siege';
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH, displayOf, toDisplay, toGame } from '../lib/mapProjection';
 import { MAP_PALETTE, PoliticalOverlay, mapColorFor, placePlates, sealTextColor } from '../components/game/MapLayers';
 
@@ -1478,16 +1479,35 @@ export default function GameMap() {
               所屬：{targetFaction.name}<br />耐久：{formatK(Math.floor(state.cities[notif.targetNodeId].durability))}／{formatK(Math.floor(state.cities[notif.targetNodeId].maxDurability))}<br />守軍：{formatK(state.cities[notif.targetNodeId].garrisonTroops)}（戰力60）
               {(() => { const stationed = Object.values(state.armies).filter(a => a.factionId === state.cities[notif.targetNodeId].factionId && a.stationedAt === notif.targetNodeId && !a.isMoving); return stationed.length > 0 ? <><br />駐軍：{stationed.map(a => `${a.name}(${formatK(a.troops)}兵)`).join('、')}</> : null; })()}
             </> }} actions={[]} />}
+            {(() => {
+              const siegeBattle = state.battles[notif.battleId];
+              const siegeCity = state.cities[notif.targetNodeId];
+              return siegeBattle && siegeCity ? (
+                <div style={{ fontSize: 12, color: '#5a4a36', lineHeight: 1.7, marginBottom: 10 }}>
+                  我軍軍糧 {(siegeBattle.attackerSupply ?? 0).toFixed(0)} 月 · 城內存糧約 {cityStores(siegeCity).toFixed(0)} 月<br />
+                  圍城：不攻城牆、幾乎無傷亡，耗盡城內存糧使其開城；強攻：破牆接戰，快但折損重。
+                </div>
+              ) : null;
+            })()}
             <div style={{ display: 'flex', gap: 12 }}>
               <button
-                onClick={() => dispatch({ type: 'CONFIRM_SIEGE', battleId: notif.battleId })}
+                onClick={() => dispatch({ type: 'CONFIRM_SIEGE', battleId: notif.battleId, mode: 'blockade' })}
+                style={{
+                  flex: 1, padding: '10px 16px',
+                  background: '#dde6cf', border: '1px solid #4e7a45',
+                  borderRadius: 6, color: '#3f6b35', cursor: 'pointer',
+                  fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
+                }}
+              >圍城</button>
+              <button
+                onClick={() => dispatch({ type: 'CONFIRM_SIEGE', battleId: notif.battleId, mode: 'storm' })}
                 style={{
                   flex: 1, padding: '10px 16px',
                   background: '#f0d9cf', border: '1px solid #8a6a44',
                   borderRadius: 6, color: '#a8362a', cursor: 'pointer',
                   fontSize: 14, fontWeight: 'bold', fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                 }}
-              >展開攻城</button>
+              >強攻</button>
               <button
                 onClick={() => dispatch({ type: 'DISMISS_SIEGE_NOTIFICATION' })}
                 style={{

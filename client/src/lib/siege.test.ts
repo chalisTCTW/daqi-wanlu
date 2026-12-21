@@ -64,3 +64,39 @@ describe('攻城與圍城', () => {
     expect(s.cities.B.siegeStores).toBe(1);
   });
 });
+
+describe('戰爭底線與圍城', () => {
+  function capitalBlockade(warNumber: number) {
+    const { s } = setup('blockade', 10);
+    const cap = s.factions.an.capital;
+    s.cities[cap] = { ...s.cities[cap], garrisonTroops: 0, siegeStores: 0 };
+    s.battles.b = { ...s.battles.b, targetNodeId: cap, path: ['A-1', cap] };
+    s.factions.xiao.warHistory = { an: warNumber }; s.factions.an.warHistory = { xiao: warNumber };
+    s.phase = 'playing';
+    let next: any = s;
+    for (let t = 0; t < 40 && next.cities[cap].factionId === 'an' && next.factions.xiao.atWarWith.includes('an'); t += 1) next = reducer(next, { type: 'TICK', deltaSeconds: 1 });
+    return { next, cap };
+  }
+
+  it('首次戰爭圍城逼降首都：守方求和、首都不易手', () => {
+    const { next, cap } = capitalBlockade(1);
+    expect(next.cities[cap].factionId).toBe('an');
+    expect(next.factions.xiao.atWarWith).not.toContain('an');
+  });
+
+  it('後續戰爭圍城逼降首都：首都易手、守方遷都求和', () => {
+    const { next, cap } = capitalBlockade(2);
+    expect(next.cities[cap].factionId).toBe('xiao');
+    expect(next.factions.an.capital).not.toBe(cap);
+    expect(next.factions.xiao.atWarWith).not.toContain('an');
+  });
+
+  it('圍城士氣崩潰撤軍計入連續進攻失敗', () => {
+    const { s, cityId } = setup('blockade', 1);
+    s.phase = 'playing';
+    let next: any = s;
+    for (let t = 0; t < 30 * 12 && next.battles.b?.status === 'attacking'; t += 1) next = reducer(next, { type: 'TICK', deltaSeconds: 1 });
+    expect(next.cities[cityId].factionId).toBe('an');
+    expect(next.factions.xiao.warStats.an.consecutiveAttackFailures).toBeGreaterThanOrEqual(1);
+  });
+});

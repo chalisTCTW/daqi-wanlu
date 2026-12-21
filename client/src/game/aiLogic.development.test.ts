@@ -166,7 +166,7 @@ describe('AI發展里程碑優先序', () => {
       phase: 'playing', elapsedSeconds: 0, roads: {}, passes: {}, battles: {}, diplomacyActions: {}, villages: {}, logs: [],
       factions: {
         ai: {
-          id: 'ai', name: '測試AI', isAI: true, isPlayer: false, food: 120000, troops: 120000, capital: 'c1', cities: ['c1', 'c2', 'c3', 'c4'],
+          id: 'ai', name: '測試AI', isAI: true, isPlayer: false, food: 400000, troops: 120000, capital: 'c1', cities: ['c1', 'c2', 'c3', 'c4'],
           allies: [], atWarWith: [], difficulty: 2, ruler: '測試君主', relations: { target: 0 }, rulerAge: 30, rulerGender: 'male',
           royalFamily: { consorts: [], children: [], monthsSinceLastSearch: 1 },
         },
@@ -230,7 +230,7 @@ describe('AI發展里程碑優先序', () => {
     applyMilestone();
     applyMilestone();
     expect(state.armies.army).toMatchObject({ tier: 3, troops: 50000, targetTroops: 50000 });
-    expect(state.factions.ai.food).toBeLessThan(120000);
+    expect(state.factions.ai.food).toBeLessThan(400000);
     expect(state.factions.ai.troops).toBeLessThan(120000);
   });
 });

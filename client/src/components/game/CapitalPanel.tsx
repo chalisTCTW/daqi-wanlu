@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { monthlyGrowth, monthlyRecruitLimit, populationCapacity, stabilityFactor } from '../../lib/economy';
 import { useGame, getFactionTalentCount, GUEST_OFFICER_ID, MAX_GUEST_OFFICER_SLOTS, type ArmyState, type AcademyVisitor } from '../../contexts/GameContext';
 import { ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, GAME_CONSTANTS, getEraConfig, getEraTalents, getTalentDisplayAge, generateTalentAbilities, POLICY_TREES, TALENT_CAPACITY, type OfficeDef, type PolicyDef } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
@@ -1047,14 +1048,17 @@ function BureauTab({ factionId }: { factionId: string }) {
   };
 
   // 計算人口增加速度（每年）
+  const getCityCapacity = (city: typeof factionCities[0]) => {
+    const production = Object.values(state.farms).filter((farm) => farm.nodeId === city.nodeId && !farm.isNewFarm).reduce((sum, farm) => sum + farm.production, 0);
+    return populationCapacity(city.level, production);
+  };
   const getPopGrowthPerYear = (city: typeof factionCities[0]) => {
-    const multiplier = Math.pow(2, city.level - 1);
-    return Math.round(GAME_CONSTANTS.CITY_BASE_TROOP_PRODUCTION * multiplier);
+    return Math.round(monthlyGrowth(city.population, getCityCapacity(city), stabilityFactor(city.stability)) * 12);
   };
 
   // 計算兵馬徵召速度（每年）
-  const getTroopRecruitPerYear = (city: typeof factionCities[0]) => {
-    return Math.round(getPopGrowthPerYear(city) * (city.corveeRate ?? 15) / 100);
+  const getTroopRecruitPerMonth = (city: typeof factionCities[0]) => {
+    return Math.round(monthlyRecruitLimit(city.population, city.corveeRate ?? 15, city.stability));
   };
 
   // 找到駐守此城市的軍隊
@@ -1080,7 +1084,8 @@ function BureauTab({ factionId }: { factionId: string }) {
       {factionCities.map(city => {
         const defense = getDefenseStatus(city);
         const popGrowth = getPopGrowthPerYear(city);
-        const troopRecruit = getTroopRecruitPerYear(city);
+        const troopRecruit = getTroopRecruitPerMonth(city);
+        const capacity = getCityCapacity(city);
         const stationedArmies = getStationedArmies(city.nodeId);
         const currentMonthIndex = state.gameYear * 12 + state.gameMonth;
         const stabilityCooldownRemaining = Math.max(0, (city.stabilityActionCooldownUntil ?? currentMonthIndex) - currentMonthIndex);
@@ -1100,13 +1105,13 @@ function BureauTab({ factionId }: { factionId: string }) {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, fontSize: 11, color: '#5a4a36' }}>
-              <div>人口：<span style={{ color: '#7a5216' }}>{formatK(Math.round(city.population || 0))}</span></div>
-              <div>人口增長：<span style={{ color: '#3f6b35' }}>+{formatK(popGrowth)}/年</span></div>
+              <div>人口：<span style={{ color: '#7a5216' }}>{formatK(Math.round(city.population || 0))} / {formatK(capacity)}</span></div>
+              <div>人口增長：<span style={{ color: popGrowth >= 0 ? '#3f6b35' : '#a8362a' }}>{popGrowth >= 0 ? '+' : ''}{formatK(popGrowth)}/年</span></div>
               <div>守軍：<span style={{ color: '#7a5216' }}>{formatK(city.garrisonTroops)}</span></div>
               <div>城防：<span style={{ color: defense.color }}>{defense.text}（{formatK(Math.round(city.durability))}/{formatK(city.maxDurability)}）</span></div>
-              <div>徵兵：<span style={{ color: '#7a5216' }}>+{formatK(troopRecruit)}/年</span></div>
+              <div>徵兵上限：<span style={{ color: '#7a5216' }}>{formatK(troopRecruit)}/月</span></div>
               <div>駐軍：<span style={{ color: stationedArmies.length > 0 ? '#3f6b35' : '#7d6c55' }}>{stationedArmies.length > 0 ? stationedArmies.map(a => a.name).join(', ') : '無'}</span></div>
-              <div>穩定度：<span style={{ color: (city.stability ?? 100) >= 70 ? '#3f6b35' : (city.stability ?? 100) >= 50 ? '#7a5216' : '#a8362a', fontWeight: 700 }}>{city.stability ?? 100}%</span></div>
+              <div>穩定度：<span style={{ color: (city.stability ?? 100) >= 70 ? '#3f6b35' : (city.stability ?? 100) >= 50 ? '#7a5216' : '#a8362a', fontWeight: 700 }}>{Math.round(city.stability ?? 100)}%</span></div>
               <div>狀態：<span style={{ color: city.isConquered ? '#a8362a' : '#3f6b35' }}>{city.isConquered ? '新征服' : '安定'}</span></div>
             </div>
 
@@ -1178,7 +1183,7 @@ function BureauTab({ factionId }: { factionId: string }) {
                 <span>0%</span><span>10%</span><span>20%</span>
               </div>
               <div style={{ fontSize: 10, color: '#7d6c55', marginTop: 2 }}>
-                傜役率越高徵兵越多，但人口消耗越大。預設15%。
+                傜役率決定可徵上限與每月徵兵量，徵走的兵會從人口扣除；超過 15% 時每多 5%，每月穩定度 −1。預設 15%。
               </div>
             </div>
           </div>

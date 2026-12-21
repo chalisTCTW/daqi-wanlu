@@ -205,6 +205,25 @@ export const MAP_NODES: Record<string, MapNode> = {
   'F':   { id: 'F',   x: 1214, y: 160,  name: '蒼狼部王城', isCapital: true },
 };
 
+/**
+ * 城池規模：決定開局人口在政權內的分配權重（首都固定 30%）。
+ * 依嘉禮納地理資料的現代人口與設定判定；汐州、翼州、禮宮府等歷史設定優先。
+ */
+export const CITY_SIZE: Record<string, 'small' | 'ordinary' | 'medium' | 'large'> = {
+  'A': 'large', 'A-1': 'large', 'A-2': 'large', 'A-3': 'large', 'A-4': 'medium', 'A-5': 'ordinary',
+  'A-6': 'medium', 'A-7': 'large', 'A-8': 'medium', 'A-9': 'ordinary', 'A-10': 'ordinary', 'A-11': 'medium',
+  'A-12': 'large', 'A-13': 'ordinary', 'A-14': 'medium', 'A-15': 'medium', 'A-16': 'medium', 'A-17': 'ordinary', 'A-18': 'ordinary',
+  'B': 'large', 'B-1': 'large', 'B-2': 'ordinary', 'B-3': 'medium', 'B-4': 'medium', 'B-5': 'medium', 'B-6': 'medium',
+  'B-7': 'medium', 'B-8': 'ordinary', 'B-9': 'ordinary', 'B-10': 'small', 'B-11': 'ordinary',
+  'C': 'large', 'C-1': 'medium', 'C-2': 'medium', 'C-3': 'small', 'C-4': 'ordinary', 'C-5': 'ordinary', 'C-6': 'ordinary',
+  'C-7': 'medium', 'C-8': 'small', 'C-9': 'medium', 'C-10': 'ordinary', 'C-11': 'small', 'C-12': 'ordinary', 'C-13': 'ordinary',
+  'C-14': 'ordinary', 'C-15': 'ordinary',
+  'D': 'large', 'D-1': 'ordinary', 'D-2': 'medium', 'D-3': 'ordinary', 'D-4': 'large', 'D-5': 'medium', 'D-6': 'ordinary',
+  'D-7': 'medium', 'D-8': 'ordinary',
+  'E': 'large', 'E-1': 'ordinary', 'E-2': 'ordinary', 'E-3': 'medium', 'E-4': 'ordinary', 'E-5': 'ordinary', 'E-6': 'ordinary',
+  'F': 'large',
+};
+
 /** 新城池可距離既有己方城池的最大基準單位：丹陽府至東道城的直線地圖距離。 */
 export const CITY_BUILD_DISTANCE_UNIT = Math.hypot(
   MAP_NODES['A'].x - MAP_NODES['A-1'].x,

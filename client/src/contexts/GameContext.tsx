@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useRef, useEffect, useCallback } from 'react';
-import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
+import { MAP_NODES, ROADS, PASSES, GAME_CONSTANTS, ARMY_NAMES, ARMY_TIERS, FACTION_UNITS, FACTION_OFFICES, RANDOM_SURNAMES, RANDOM_GIVEN_NAMES, RANDOM_ATTRS, VILLAGE_POSITIONS, POLICY_TREES, getEraConfig, getEraTalents, generateTalentAbilities, TALENT_CAPACITY, CITY_BUILD_DISTANCE_UNIT, CITY_SIZE, type FactionConfig, type PolicyDef, type TalentAbilities } from '../../../shared/gameData';
 import { getAIActions } from '../game/aiLogic';
+import { ECONOMY, STABILITY, WEARINESS, cityUpgradeCost, cityUpgradeSeconds, corveeStabilityPerMonth, distributePopulation, farmUpgradeCost, foodStabilityFactor, levelForPopulation, mobilizationCap, monthlyGrowth, monthlyRecruitLimit, planInitialFarms, populationCapacity, stabilityFactor, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs, migrateLegacyDeadline, migrateLegacyTimestamp } from '../lib/gameClock';
 import { getCodexEntry } from '../lib/characterCodex';
 import { getOfflineProfile, saveOfflineProfile } from '../lib/offlineStorage';
@@ -27,28 +28,19 @@ export function getCityDeathRate(growthRate: number, cityLevel: number): number 
   return Math.min(growthRate * 0.75, growthRate * levelAdjustedRate);
 }
 
+function getEraFactionPopulations(eraConfig: ReturnType<typeof getEraConfig>, factionId: string): Record<string, number> {
+  const faction = eraConfig.factions[factionId];
+  if (!faction) return {};
+  const total = parseFloat(faction.population.replace('萬', '')) * 10000 * (eraConfig.cityPopulationMultiplier ?? 1.15);
+  const capitalId = eraConfig.capitalNodeIds[factionId] || faction.capital;
+  return distributePopulation(total, faction.cities.filter((id) => MAP_NODES[id]), capitalId, (id) => CITY_SIZE[id] || 'ordinary');
+}
+
 function getEraCityPopulationBaseline(era: string, cityId: string): number | undefined {
   const eraConfig = getEraConfig(era);
-  for (const [factionId, faction] of Object.entries(eraConfig.factions)) {
-    const cityIndex = faction.cities.indexOf(cityId);
-    if (cityIndex === -1) continue;
-    const totalPopulation = parseFloat(faction.population.replace('萬', '')) * 10000;
-    const capitalId = eraConfig.capitalNodeIds[factionId] || faction.capital;
-    const isCapital = cityId === capitalId;
-    const otherCitiesCount = faction.cities.length - 1;
-    const capitalPopulation = Math.floor(totalPopulation * 0.4);
-    const otherPopulation = otherCitiesCount > 0 ? Math.floor(totalPopulation * 0.6 / otherCitiesCount) : 0;
-    const isLastCity = cityIndex === faction.cities.length - 1;
-    const directPopulation = faction.cities.length === 1
-      ? totalPopulation
-      : isCapital
-        ? capitalPopulation
-        : isLastCity
-          ? totalPopulation - capitalPopulation - otherPopulation * Math.max(0, otherCitiesCount - 1)
-          : otherPopulation;
-    return eraConfig.cityPopulationMultiplier === 1
-      ? directPopulation
-      : Math.floor((isCapital ? capitalPopulation : otherPopulation) * (eraConfig.cityPopulationMultiplier ?? 1.15));
+  for (const factionId of Object.keys(eraConfig.factions)) {
+    if (!eraConfig.factions[factionId].cities.includes(cityId)) continue;
+    return getEraFactionPopulations(eraConfig, factionId)[cityId];
   }
   return undefined;
 }
@@ -189,6 +181,10 @@ export interface FactionState {
   /** 以 vassalOf 為準同步生成的附庸政權 ID 清單。 */
   vassals?: string[];
   /** AI 本局實際完成的內政投資；舊存檔缺少時安全視為尚未完成。 */
+  /** 厭戰 0–100：長期或過度用兵累積，和平時消退。 */
+  warWeariness?: number;
+  /** 已計入厭戰的累計戰損（各場戰爭 totalTroopsLost 總和）。 */
+  warLossesCounted?: number;
   aiDevelopment?: {
     cityUpgradesCompleted: number;
     farmInvestmentsCompleted: number;
@@ -201,6 +197,10 @@ export interface WarStats {
   citiesLostInWar: number;  // 本次戰爭中被佔領的城池數
   initialTroops: number;  // 開戰時的總兵馬數
   totalTroopsLost: number;  // 本次戰爭中累計消耗的兵馬數
+  /** 是否為主動宣戰方。 */
+  aggressor?: boolean;
+  /** 開戰時的月序（elapsedSeconds / 30）。 */
+  startedMonth?: number;
 }
 
 // 人才任用狀態
@@ -435,6 +435,8 @@ export interface GameState {
   gameYear: number;
   gameMonth: number;
   elapsedSeconds: number;
+  /** 經濟規則版本；2 為按月結算的人口、兵源、穩定度與厭戰。 */
+  economyVersion?: number;
   selectedNodeId: string | null;
   selectedFarmId: string | null;
   selectedPassId: string | null;
@@ -647,6 +649,7 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
   state.playerFactionId = factionId;
   state.era = eraConfig.id;
   state.gameYear = eraConfig.startYear;
+  state.economyVersion = 2;
 
   // Initialize factions
   for (const [id, config] of Object.entries(eraFactions)) {
@@ -784,31 +787,15 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
 
   // Initialize cities
   for (const [id, config] of Object.entries(eraFactions)) {
+    const capitalId = eraConfig.capitalNodeIds[id] || config.capital;
+    const populations = getEraFactionPopulations(eraConfig, id);
     for (const cityId of config.cities) {
       const node = MAP_NODES[cityId];
       if (!node) continue;
-      const isCapital = cityId === (eraConfig.capitalNodeIds[id] || config.capital);
-      const level = isCapital ? GAME_CONSTANTS.CAPITAL_DEFAULT_LEVEL : 1;
+      const isCapital = cityId === capitalId;
+      const cityInitialPop = populations[cityId] ?? 1000;
+      const level = Math.max(isCapital ? GAME_CONSTANTS.CAPITAL_DEFAULT_LEVEL : 1, levelForPopulation(cityInitialPop));
       const maxDurability = GAME_CONSTANTS.CITY_BASE_DURABILITY * (1 + (level - 1) * GAME_CONSTANTS.CITY_DURABILITY_PER_LEVEL);
-      // 解析初始人口（如 '128.8萬' → 1288000）
-      const popNum = parseFloat(config.population.replace('萬', '')) * 10000;
-      // 首都40%，其他城池平分60%
-      const capitalPop = Math.floor(popNum * 0.4);
-      const otherCitiesCount = config.cities.length - 1;
-      const otherPop = otherCitiesCount > 0 ? Math.floor(popNum * 0.6 / otherCitiesCount) : 0;
-      // 天命青龍沿用城池預設人口提高 15% 的既有規則；決戰丹江則直接採用指定的政權總人口。
-      const usesExactPopulation = eraConfig.cityPopulationMultiplier === 1;
-      const isLastCity = cityId === config.cities[config.cities.length - 1];
-      const directPopulation = config.cities.length === 1
-        ? popNum
-        : isCapital
-          ? capitalPop
-          : isLastCity
-            ? popNum - capitalPop - otherPop * Math.max(0, otherCitiesCount - 1)
-            : otherPop;
-      const cityInitialPop = usesExactPopulation
-        ? directPopulation
-        : Math.floor((isCapital ? capitalPop : otherPop) * (eraConfig.cityPopulationMultiplier ?? 1.15));
       state.cities[cityId] = {
         id: cityId,
         nodeId: cityId,
@@ -818,11 +805,11 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
         durability: maxDurability,
         maxDurability,
         isCapital,
-        garrisonTroops: level * 500,  // 每級500守軍
-        population: cityInitialPop,  // 初始人口（首都40%，其他平分60%）
+        garrisonTroops: level * 500,
+        population: cityInitialPop,
         populationBaseline: cityInitialPop,
-        corveeRate: 15,  // 預設傜役率15%
-        stability: 100,  // 初始穩定度100%
+        corveeRate: 15,
+        stability: isCapital ? STABILITY.CAPITAL_TARGET : STABILITY.TARGET,
       };
     }
   }
@@ -871,20 +858,23 @@ export function initGameForFaction(factionId: string, era: string = 'tianming'):
     };
   }
 
-  // Initialize initial farms (one per city)
+  // 開局農田：依人口配置到足以承載開局人口
   for (const [cityId, city] of Object.entries(state.cities)) {
     const node = MAP_NODES[cityId];
     if (!node) continue;
-    const farmId = `farm-${cityId}`;
-    state.farms[farmId] = {
-      id: farmId,
-      nodeId: cityId,
-      factionId: city.factionId,
-      level: 1,
-      production: GAME_CONSTANTS.FARM_BASE_PRODUCTION,
-      x: node.x,
-      y: node.y,
-    };
+    planInitialFarms(city.population, city.level).forEach((farmLevel, index) => {
+      const farmId = index === 0 ? `farm-${cityId}` : `farm-${cityId}-f${index}`;
+      const angle = (-90 + index * 90) * (Math.PI / 180);
+      state.farms[farmId] = {
+        id: farmId,
+        nodeId: cityId,
+        factionId: city.factionId,
+        level: farmLevel,
+        production: GAME_CONSTANTS.FARM_BASE_PRODUCTION * 2 ** (farmLevel - 1),
+        x: index === 0 ? node.x : node.x + Math.cos(angle) * 22,
+        y: index === 0 ? node.y : node.y + Math.sin(angle) * 22,
+      };
+    });
   }
 
   // 初始化野村（拓荒系統）
@@ -1262,7 +1252,7 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
   for (const talentId of ['t-jiang-yi', 't-wei-ying', 't-li-zhong-ge', 't-bai-jing-yi']) {
     if (playerTalentIds.has(talentId) && !characterCodex[talentId]) characterCodex[talentId] = { unlockedAt: Date.now(), stories: {} };
   }
-  return recalculateHegemonyState({
+  return migrateEconomy(recalculateHegemonyState({
     ...savedState,
     era: eraConfig.id,
     timelineRevision: Math.max(0, Math.floor((savedState as any).timelineRevision || 0)),
@@ -1309,7 +1299,41 @@ export function normalizeLoadedGame(savedState: GameState): GameState {
     tutorialProgress: savedState.tutorialProgress || {},
     tutorialCompleted: Array.from(new Set(savedState.tutorialCompleted || [])),
     tutorialContextPrompt: savedState.tutorialContextPrompt,
-  }, false);
+  }, false));
+}
+
+/** 舊存檔升級至按月經濟：城級與農田補足到能承載現有人口，其餘數值不變。 */
+function migrateEconomy(state: GameState): GameState {
+  if ((state.economyVersion || 0) >= 2) return state;
+  const cities = { ...state.cities };
+  const farms = { ...state.farms };
+  for (const city of Object.values(cities)) {
+    if (!Number.isFinite(city.level) || !Number.isFinite(city.population)) continue;
+    const level = Math.max(city.level, Math.min(GAME_CONSTANTS.MAX_CITY_LEVEL, levelForPopulation(city.population)));
+    const maxDurability = GAME_CONSTANTS.CITY_BASE_DURABILITY * (1 + (level - 1) * GAME_CONSTANTS.CITY_DURABILITY_PER_LEVEL);
+    cities[city.id] = level === city.level ? city : { ...city, level, maxDurability, durability: Math.min(maxDurability, city.durability + (maxDurability - city.maxDurability)) };
+    const cityFarms = Object.values(farms).filter((farm) => farm.nodeId === city.nodeId);
+    const have = cityFarms.reduce((sum, farm) => sum + farm.production, 0);
+    const need = city.population / ECONOMY.START_FILL / ECONOMY.PEOPLE_PER_FOOD - GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION;
+    if (have >= need) continue;
+    const node = MAP_NODES[city.nodeId];
+    const cx = city.x ?? node?.x ?? 0;
+    const cy = city.y ?? node?.y ?? 0;
+    planInitialFarms((need - have + GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION) * ECONOMY.PEOPLE_PER_FOOD * ECONOMY.START_FILL, level).forEach((farmLevel, index) => {
+      const farmId = `farm-${city.nodeId}-migrated-${index}`;
+      const angle = (-45 + (cityFarms.length + index) * 60) * (Math.PI / 180);
+      farms[farmId] = {
+        id: farmId,
+        nodeId: city.nodeId,
+        factionId: city.factionId,
+        level: farmLevel,
+        production: GAME_CONSTANTS.FARM_BASE_PRODUCTION * 2 ** (farmLevel - 1),
+        x: cx + Math.cos(angle) * 22,
+        y: cy + Math.sin(angle) * 22,
+      };
+    });
+  }
+  return { ...state, cities, farms, economyVersion: 2 };
 }
 
 /**
@@ -2811,6 +2835,172 @@ export function findShortestPath(
   }
   return null; // 無法到達
 }
+function getMilitaryByFaction(state: GameState): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, faction] of Object.entries(state.factions)) out[id] = Math.max(0, faction.troops);
+  for (const army of Object.values(state.armies)) out[army.factionId] = (out[army.factionId] || 0) + Math.max(0, army.troops);
+  return out;
+}
+
+function getFarmProductionByCity(state: GameState): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const farm of Object.values(state.farms)) {
+    if (farm.isNewFarm) continue;
+    out[farm.nodeId] = (out[farm.nodeId] || 0) + farm.production;
+  }
+  return out;
+}
+
+function createCityRebellion(state: GameState, factionId: string, cityId: string): void {
+  const rebelCity = state.cities[cityId];
+  const faction = state.factions[factionId];
+  if (!rebelCity || !faction) return;
+  const rebelFactionId = `rebel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  state.rebelFactions = {
+    ...state.rebelFactions,
+    [rebelFactionId]: {
+      id: rebelFactionId,
+      name: `${rebelCity.name}叛軍`,
+      color: '#8B0000',
+      cities: [rebelCity.id],
+      capital: rebelCity.id,
+      food: 5000,
+      troops: rebelCity.garrisonTroops,
+      isAI: true,
+      isPlayer: false,
+      allies: [],
+      atWarWith: [factionId],
+      difficulty: 1,
+      ruler: '叛將',
+      relations: {},
+    },
+  };
+  state.cities[rebelCity.id] = { ...rebelCity, factionId: rebelFactionId, stability: 80, isConquered: false };
+  state.factions[factionId] = {
+    ...faction,
+    cities: faction.cities.filter((c) => c !== rebelCity.id),
+    atWarWith: [...faction.atWarWith, rebelFactionId],
+  };
+  state.logs = [...state.logs.slice(-50), {
+    id: `log-${Date.now()}-${Math.random()}`,
+    text: `${rebelCity.name}民心離散，爆發叛亂！叛軍占據該城！`,
+    time: Date.now(),
+    type: 'war',
+  }];
+}
+
+/** 每月經濟結算：厭戰、穩定度、人口、徵兵、逃兵與民變。 */
+export function settleEconomyMonth(state: GameState): GameState {
+  const monthIndex = Math.floor(state.elapsedSeconds / GAME_CONSTANTS.TIME_PER_MONTH);
+  const farmProductionByCity = getFarmProductionByCity(state);
+  const besieged = new Set(
+    Object.values(state.battles)
+      .filter((battle) => (battle.status === 'arrived' || battle.status === 'attacking') && !battle.isDeployment && !battle.isReinforcement && !battle.targetPassId)
+      .map((battle) => battle.targetNodeId),
+  );
+  const revolts: [string, string][] = [];
+  for (const [factionId, original] of Object.entries(state.factions)) {
+    const faction = { ...original };
+    const ownArmies = Object.values(state.armies).filter((army) => army.factionId === factionId);
+    const military = Math.max(0, faction.troops) + ownArmies.reduce((sum, army) => sum + Math.max(0, army.troops), 0);
+
+    let weariness = faction.warWeariness || 0;
+    const enemies = (faction.atWarWith || []).filter((id) => state.factions[id]);
+    if (enemies.length === 0) {
+      weariness += WEARINESS.PEACE_DECAY;
+    } else {
+      for (const enemyId of enemies) {
+        const stats = faction.warStats?.[enemyId];
+        let pressure = stats?.aggressor ? WEARINESS.AGGRESSOR_PER_WAR : WEARINESS.DEFENDER_PER_WAR;
+        if (stats?.startedMonth !== undefined && monthIndex - stats.startedMonth > WEARINESS.LONG_WAR_MONTHS) pressure *= 2;
+        weariness += pressure;
+      }
+    }
+    weariness += (faction.cities || []).filter((cityId) => besieged.has(cityId)).length * WEARINESS.BESIEGED_CITY;
+    const totalLost = Object.values(faction.warStats || {}).reduce((sum, stats) => sum + (stats?.totalTroopsLost || 0), 0);
+    const lostDelta = Math.max(0, totalLost - (faction.warLossesCounted || 0));
+    if (military + lostDelta > 0) weariness += Math.min(WEARINESS.LOSS_CAP_PER_MONTH, (lostDelta / (military + lostDelta)) * 100 * WEARINESS.PER_PERCENT_LOST);
+    faction.warLossesCounted = totalLost;
+    weariness = Math.max(0, Math.min(100, weariness));
+    faction.warWeariness = weariness;
+
+    const policies = state.completedPolicies[factionId] || [];
+    const legalist = policies.some((id) => id.startsWith('legalist-'));
+    const confucian = policies.some((id) => id.startsWith('confucian-'));
+    const famine = faction.food <= 0;
+    const reserve = faction.food >= troopUpkeepPerYear(military);
+    const growthFactor = weariness >= WEARINESS.HEAVY_AT ? WEARINESS.HEAVY_GROWTH_FACTOR : 1;
+
+    let mobilizable = 0;
+    const recruitLimits: Record<string, number> = {};
+    for (const cityId of faction.cities || []) {
+      const city = state.cities[cityId];
+      if (!city) continue;
+      const capacity = populationCapacity(city.level, farmProductionByCity[city.nodeId] || 0);
+      const target = city.isCapital ? STABILITY.CAPITAL_TARGET : STABILITY.TARGET;
+      let stability = city.stability ?? 100;
+      stability += Math.sign(target - stability) * Math.min(STABILITY.DRIFT_PER_MONTH, Math.abs(target - stability));
+      if (famine) stability += STABILITY.FAMINE;
+      stability += corveeStabilityPerMonth(city.corveeRate);
+      if (legalist) stability += STABILITY.LEGALIST;
+      if (confucian) stability += STABILITY.CONFUCIAN;
+      if (besieged.has(cityId)) stability += STABILITY.BESIEGED;
+      if (city.population > capacity) stability += STABILITY.OVERCAP;
+      if (weariness >= WEARINESS.HEAVY_AT) stability += STABILITY.WEARY;
+      if (reserve) stability += STABILITY.FOOD_RESERVE;
+      stability = Math.max(0, Math.min(100, stability));
+
+      let population = city.population + monthlyGrowth(city.population, capacity, growthFactor * stabilityFactor(stability));
+      if (stability < STABILITY.OUTFLOW_BELOW) population -= population * STABILITY.OUTFLOW_PER_MONTH;
+      if (weariness >= WEARINESS.COLLAPSE_AT) population -= population * WEARINESS.COLLAPSE_POP_DECLINE;
+      population = Math.max(100, population);
+
+      state.cities[cityId] = {
+        ...city,
+        stability: Math.round(stability * 10) / 10,
+        population: Math.round(population),
+        isConquered: city.isConquered && stability < target ? true : false,
+      };
+      const corvee = city.corveeRate ?? ECONOMY.DEFAULT_CORVEE;
+      mobilizable += mobilizationCap(population, corvee);
+      recruitLimits[cityId] = monthlyRecruitLimit(population, corvee, stability);
+      if (!city.isCapital && stability < STABILITY.REVOLT_BELOW) {
+        const chance = STABILITY.REVOLT_CHANCE_PER_MONTH * (weariness >= WEARINESS.COLLAPSE_AT ? 2 : 1);
+        if (Math.random() < chance) revolts.push([factionId, cityId]);
+      }
+    }
+
+    const limitSum = Object.values(recruitLimits).reduce((a, b) => a + b, 0);
+    const recruit = Math.floor(Math.max(0, Math.min(mobilizable - military, limitSum)));
+    if (recruit > 0 && limitSum > 0) {
+      for (const [cityId, limit] of Object.entries(recruitLimits)) {
+        const city = state.cities[cityId];
+        state.cities[cityId] = { ...city, population: Math.max(100, Math.round(city.population - recruit * (limit / limitSum))) };
+      }
+      const armyCap = getEraConfig(state.era).factions[factionId]?.armyCap ?? Infinity;
+      faction.troops = Math.min(armyCap, faction.troops + recruit);
+    }
+
+    if (weariness >= WEARINESS.DESERT_AT) {
+      const rate = weariness >= WEARINESS.HEAVY_AT ? WEARINESS.HEAVY_DESERT_RATE : WEARINESS.DESERT_RATE;
+      let deserted = Math.floor(Math.max(0, faction.troops) * rate);
+      faction.troops = Math.max(0, faction.troops - deserted);
+      for (const army of ownArmies) {
+        const loss = Math.floor(army.troops * rate);
+        if (loss <= 0) continue;
+        const troops = army.troops - loss;
+        state.armies[army.id] = { ...state.armies[army.id], troops, unitComposition: getScaledComposition(state.armies[army.id], troops) };
+        deserted += loss;
+      }
+      const home = state.cities[faction.capital];
+      if (home && deserted > 0) state.cities[home.id] = { ...home, population: home.population + deserted };
+    }
+    state.factions[factionId] = faction;
+  }
+  for (const [factionId, cityId] of revolts) createCityRebellion(state, factionId, cityId);
+  return state;
+}
+
 function tickGame(state: GameState, deltaSeconds: number): GameState {
   // 月度結算會修改城池、軍隊、朝臣、外交與通知等多層集合。僅複製第一層
   // Record 會讓舊 state 與新 state 共用巢狀參照，後續確認通知或外交操作便可能
@@ -3135,151 +3325,26 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
       newState.academyVisitors = [...newState.academyVisitors, ...newVisitors];
     }
 
-    // === 穩定度系統 ===
-    // 每年自然回復20%，但傜役率>10%時每5%下降5%，法家政策每年下降5%
-    const isHalfYear = (newMonth === 6 || newMonth === 12);
-    for (const [cityId, city] of Object.entries(newState.cities)) {
-      if (yearChanged) {
-        // 每年穩定度自然回復20%
-        let stabilityChange = 20;
-        // 傜役率影響：10%不影響，每超過5%下降5%
-        const corveeExcess = Math.max(0, (city.corveeRate ?? 15) - 10);
-        stabilityChange -= Math.floor(corveeExcess / 5) * 5;
-        // 法家政策影響：每年下降5%
-        const factionCompletedPolicies = newState.completedPolicies[city.factionId] || [];
-        const hasLegalistPolicy = factionCompletedPolicies.some(pid => pid.startsWith('legalist-'));
-        if (hasLegalistPolicy) stabilityChange -= 5;
-        // 儒家政策影響：每年增加2%
-        const hasConfucianPolicy = factionCompletedPolicies.some(pid => pid.startsWith('confucian-'));
-        if (hasConfucianPolicy) stabilityChange += 2;
-        newState.cities[cityId] = {
-          ...city,
-          stability: Math.max(0, Math.min(100, (city.stability ?? 100) + stabilityChange)),
-        };
-      }
-      // 新征服城池每半年自然恢復10%
-      if (isHalfYear && city.isConquered && (city.stability ?? 100) < 100) {
-        newState.cities[cityId] = {
-          ...city,
-          stability: Math.min(100, (city.stability ?? 100) + 10),
-          isConquered: (city.stability ?? 0) + 10 >= 100 ? false : true,
-        };
-      }
-    }
-
-    // === 叛軍系統 ===
-    // 當半數城池穩定度<50%，其中一座會出現叛軍
-    if (yearChanged) {
-      for (const [factionId, faction] of Object.entries(newState.factions)) {
-        const factionCities = faction.cities.map(cid => newState.cities[cid]).filter(Boolean);
-        if (factionCities.length < 2) continue;
-        const lowStabilityCount = factionCities.filter(c => (c.stability ?? 100) < 50).length;
-        if (lowStabilityCount >= Math.ceil(factionCities.length / 2)) {
-          // 隨機選一座低穩定度城池叛變
-          const lowStabilityCities = factionCities.filter(c => (c.stability ?? 100) < 50);
-          if (lowStabilityCities.length > 0 && Math.random() < 0.3) {
-            const rebelCity = lowStabilityCities[Math.floor(Math.random() * lowStabilityCities.length)];
-            const rebelFactionId = `rebel-${Date.now()}`;
-            newState.rebelFactions = {
-              ...newState.rebelFactions,
-              [rebelFactionId]: {
-                id: rebelFactionId,
-                name: `${rebelCity.name}叛軍`,
-                color: '#8B0000',
-                cities: [rebelCity.id],
-                capital: rebelCity.id,
-                food: 5000,
-                troops: rebelCity.garrisonTroops,
-                isAI: true,
-                isPlayer: false,
-                allies: [],
-                atWarWith: [factionId],
-                difficulty: 1,
-                ruler: '叛將',
-                relations: {},
-              },
-            };
-            // 城池歸屬叛軍
-            newState.cities[rebelCity.id] = {
-              ...rebelCity,
-              factionId: rebelFactionId,
-              stability: 80,
-              isConquered: false,
-            };
-            // 從原陣營移除該城池
-            newState.factions[factionId] = {
-              ...faction,
-              cities: faction.cities.filter(c => c !== rebelCity.id),
-              atWarWith: [...faction.atWarWith, rebelFactionId],
-            };
-            newState.logs = [...newState.logs.slice(-50), {
-              id: `log-${Date.now()}-${Math.random()}`,
-              text: `${rebelCity.name}爆發叛亂！叛軍占據該城！`,
-              time: Date.now(),
-              type: 'war',
-            }];
-          }
-        }
-      }
+    for (let month = 0; month < monthsElapsed; month += 1) {
+      newState = settleEconomyMonth(newState);
     }
   }
 
-  // Resource accumulation - LINEAR production per second
-  // Yearly values divided by (12 months * 30 seconds) = per-second rate, applied every tick
-  const secondsPerYear = GAME_CONSTANTS.TIME_PER_MONTH * 12; // 360 seconds = 1 year
+  // 糧草按秒線性入帳；人口、兵源、穩定度與厭戰於每月結算。
+  const secondsPerYear = GAME_CONSTANTS.TIME_PER_MONTH * 12;
+  const militaryByFaction = getMilitaryByFaction(newState);
+  const farmProductionByCity = getFarmProductionByCity(newState);
   for (const [factionId, faction] of Object.entries(newState.factions)) {
-    const factionConfig = getEraConfig(newState.era).factions[factionId];
-    let foodGainPerSec = 0;
-    let troopGainPerSec = 0;
-
-    // Farm production (yearly rate / 360 = per-second rate)
-    for (const farm of Object.values(newState.farms)) {
-      if (farm.factionId === factionId) {
-        foodGainPerSec += farm.production / secondsPerYear;
-      }
+    let foodPerYear = 0;
+    for (const cityId of faction.cities || []) {
+      const city = newState.cities[cityId];
+      if (!city) continue;
+      foodPerYear += ((farmProductionByCity[city.nodeId] || 0) + GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION) * foodStabilityFactor(city.stability);
     }
-
-    // City production (yearly rate / 360 = per-second rate)
-    // 人口每年增加（每級城池+1000人/年），兵馬按傜役率從人口中徵召
-    for (const city of Object.values(newState.cities)) {
-      if (city.factionId === factionId) {
-        const popMultiplier = Math.pow(2, city.level - 1);
-        const popGainPerYear = GAME_CONSTANTS.CITY_BASE_TROOP_PRODUCTION * popMultiplier; // 每年人口增加量
-        foodGainPerSec += GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION / secondsPerYear;
-        // 城池仍依原成長率增加人口，但死亡率隨等級提高而增加，最高為成長率的 75%。
-        const grossPopulationGain = (popGainPerYear / secondsPerYear) * deltaSeconds;
-        const populationDeath = grossPopulationGain * getCityDeathRate(1, city.level);
-        const netPopulationGain = Math.max(0, Math.floor(grossPopulationGain - populationDeath));
-        const populationBaseline = city.populationBaseline ?? getEraCityPopulationBaseline(newState.era, city.id) ?? 1000;
-        const populationCap = populationBaseline + CITY_POPULATION_GROWTH_CAP;
-        const nextPopulation = Math.min(populationCap, Math.floor(city.population) + netPopulationGain);
-        const actualPopulationGain = Math.max(0, nextPopulation - Math.floor(city.population));
-        newState.cities[city.id] = {
-          ...city,
-          populationBaseline,
-          population: nextPopulation,
-        };
-        // 兵馬只由本次實際增加的人口徵召；人口到頂後不會繼續產生兵源。
-        const corveeRate = city.corveeRate ?? 15;
-        troopGainPerSec += (actualPopulationGain * corveeRate / 100) / Math.max(deltaSeconds, 1);
-      }
-    }
-
-    // Army upkeep: every 100K troops consume food per year = per-second rate
-    const upkeepPerSec = (Math.floor(faction.troops / 100000) * GAME_CONSTANTS.ARMY_MAINT_FOOD_PER_100K) / secondsPerYear;
-    foodGainPerSec -= upkeepPerSec;
-
-    // Apply linear accumulation over deltaSeconds
-    const foodGain = foodGainPerSec * deltaSeconds;
-    const troopGain = troopGainPerSec * deltaSeconds;
-
-    // Apply army cap
-    const armyCap = factionConfig?.armyCap ?? Infinity;
-    const newTroops = Math.min(faction.troops + troopGain, armyCap);
+    foodPerYear -= troopUpkeepPerYear(militaryByFaction[factionId] || 0);
     newState.factions[factionId] = {
       ...faction,
-      food: Math.max(0, faction.food + foodGain),
-      troops: newTroops,
+      food: Math.max(0, faction.food + (foodPerYear / secondsPerYear) * deltaSeconds),
     };
   }
 
@@ -3302,7 +3367,8 @@ function tickGame(state: GameState, deltaSeconds: number): GameState {
       // 早期存檔可能缺少 buildProgress；未提供時一律從 0% 續算，不能讓工程
       // 永久卡在施工中。並將工程類型與舊旗標一起判定，避免新城誤套升級規則。
       const currentProgress = Math.max(0, Math.min(100, city.buildProgress ?? 0));
-      const newProgress = currentProgress + (100 / BUILD_TIME) * deltaSeconds;
+      const cityBuildSeconds = city.isNewCity || city.constructionType === 'new-city' ? BUILD_TIME : cityUpgradeSeconds(city.level);
+      const newProgress = currentProgress + (100 / cityBuildSeconds) * deltaSeconds;
       if (newProgress >= 100) {
         // 完成建造/升級
         if (city.isNewCity || city.constructionType === 'new-city') {
@@ -4954,9 +5020,15 @@ function processBattleTick(
           // 繼承該城池等級，不重設為1
           isCapital: false,
           garrisonTroops: targetCity.level * 500,  // 攻陷後重新生成守軍
-          stability: 40,  // 新征服城池穩定度預設40%
-          isConquered: true,  // 標記為新征服
+          stability: STABILITY.CONQUERED_START,
+          isConquered: true,
         };
+        if (newState.factions[newFactionId]) {
+          newState.factions[newFactionId] = {
+            ...newState.factions[newFactionId],
+            warWeariness: Math.max(0, (newState.factions[newFactionId].warWeariness || 0) + WEARINESS.CONQUEST_RELIEF),
+          };
+        }
         if (newState.factions[oldFactionId]) {
           const oldFactionCities = newState.factions[oldFactionId].cities.filter(c => c !== battle.targetNodeId);
           newState.factions[oldFactionId] = {
@@ -5103,7 +5175,8 @@ function upgradeCity(state: GameState, cityId: string): GameState {
   if (!city) return state;
   const faction = state.factions[city.factionId];
   if (!faction) return state;
-  if (faction.food < GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD || faction.troops < GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS) return state;
+  const upgradeCost = cityUpgradeCost(city.level);
+  if (faction.food < upgradeCost.food || faction.troops < upgradeCost.troops) return state;
   if (city.isUpgrading) return state; // 已在升級中
   if (city.level >= GAME_CONSTANTS.MAX_CITY_LEVEL) return state; // 已達最高等級
 
@@ -5113,8 +5186,8 @@ function upgradeCity(state: GameState, cityId: string): GameState {
       ...state.factions,
       [city.factionId]: {
         ...faction,
-        food: faction.food - GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD,
-        troops: faction.troops - GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS,
+        food: faction.food - upgradeCost.food,
+        troops: faction.troops - upgradeCost.troops,
       },
     },
     cities: {
@@ -5207,7 +5280,8 @@ function upgradeFarm(state: GameState, farmId: string): GameState {
   if (!farm) return state;
   const faction = state.factions[farm.factionId];
   if (!faction) return state;
-  if (faction.food < GAME_CONSTANTS.FARM_UPGRADE_COST) return state;
+  const farmCost = farmUpgradeCost(farm.level);
+  if (faction.food < farmCost) return state;
   if (farm.isUpgrading) return state;
   if (farm.level >= GAME_CONSTANTS.MAX_FARM_LEVEL) return state; // 已達最高等級
 
@@ -5217,7 +5291,7 @@ function upgradeFarm(state: GameState, farmId: string): GameState {
       ...state.factions,
       [farm.factionId]: {
         ...faction,
-        food: faction.food - GAME_CONSTANTS.FARM_UPGRADE_COST,
+        food: faction.food - farmCost,
       },
     },
     farms: {
@@ -5536,9 +5610,9 @@ function declareWar(state: GameState, fromFaction: string, toFaction: string, mi
   if (!options.bypassPeaceCooldown && toCooldown && toCooldown > now) return state;
   // 初始化戰爭評分追蹤
   const fromWarStats = { ...(from.warStats || {}) };
-  fromWarStats[toFaction] = { consecutiveAttackFailures: 0, citiesLostInWar: 0, initialTroops: from.troops, totalTroopsLost: 0 };
+  fromWarStats[toFaction] = { consecutiveAttackFailures: 0, citiesLostInWar: 0, initialTroops: from.troops, totalTroopsLost: 0, aggressor: true, startedMonth: Math.floor(state.elapsedSeconds / GAME_CONSTANTS.TIME_PER_MONTH) };
   const toWarStats = { ...(to.warStats || {}) };
-  toWarStats[fromFaction] = { consecutiveAttackFailures: 0, citiesLostInWar: 0, initialTroops: to.troops, totalTroopsLost: 0 };
+  toWarStats[fromFaction] = { consecutiveAttackFailures: 0, citiesLostInWar: 0, initialTroops: to.troops, totalTroopsLost: 0, aggressor: false, startedMonth: Math.floor(state.elapsedSeconds / GAME_CONSTANTS.TIME_PER_MONTH) };
   // 兩方共用同一場次編號；取雙方既有最高值，修復非對稱舊存檔後仍可穩定遞增。
   const warNumber = Math.max(from.warHistory?.[toFaction] || 0, to.warHistory?.[fromFaction] || 0) + 1;
   const fromWarHistory = { ...(from.warHistory || {}), [toFaction]: warNumber };

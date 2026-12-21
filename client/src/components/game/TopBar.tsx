@@ -1,4 +1,5 @@
 import { useGame } from '../../contexts/GameContext';
+import { wearinessLevel } from '../../lib/economy';
 import { mapColorFor, sealTextColor } from './MapLayers';
 import { GAME_CONSTANTS, getEraConfig } from '../../../../shared/gameData';
 import {
@@ -241,6 +242,10 @@ function TopBarInner({ uiScale = 100, onUiScaleChange }: TopBarProps) {
           <div className="hud-stat"><span>人口</span><strong>{formatK(totalPopulation)}</strong></div>
           <div className="hud-stat"><span>中央軍／預備兵</span><strong>{formatK(totalArmyTroops)} / {formatK(reserveTroops)}</strong></div>
           <div className="hud-stat"><span>穩定度</span><strong style={{ color: avgStability >= 70 ? undefined : avgStability >= 40 ? '#9a6a12' : '#a8362a' }}>{avgStability}%</strong></div>
+          <div className="hud-stat" title="長期或過度用兵累積；30 起逃兵，60 起人口成長減半、穩定度下降，85 起人口衰減">
+            <span>厭戰</span>
+            <strong style={{ color: (playerFaction.warWeariness || 0) >= 60 ? '#a8362a' : (playerFaction.warWeariness || 0) >= 30 ? '#9a6a12' : undefined }}>{Math.round(playerFaction.warWeariness || 0)}·{wearinessLevel(playerFaction.warWeariness)}</strong>
+          </div>
           <div className="hud-stat"><span>城池</span><strong>{playerFaction.cities.length}</strong></div>
           <div className="hud-stat"><span>國力</span><strong>{nationalPower}</strong></div>
         </div>

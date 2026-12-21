@@ -100,6 +100,7 @@ export function MobileStrategicHud({ commandTargetId, onClearCommandTarget, inte
         <div className="mobile-resource-strip" aria-label="核心資源">
           <span><i>糧</i><b>{formatK(Math.floor(playerFaction?.food || 0))}</b></span>
           <span><i>兵</i><b>{formatK(Math.floor(playerFaction?.troops || 0))}</b></span>
+          {(playerFaction?.warWeariness || 0) >= 30 && <span className="mobile-weary"><i>厭戰</i><b>{Math.round(playerFaction?.warWeariness || 0)}</b></span>}
         </div>
         <div className="mobile-date" aria-label="時間">
           <b>{state.gameYear}年 {state.gameMonth}月</b>

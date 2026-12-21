@@ -1,6 +1,12 @@
 import type { GameState, GameAction } from '../contexts/GameContext';
+import { WEARINESS, cityUpgradeCost, farmUpgradeCost, troopUpkeepPerYear } from '../lib/economy';
 import { gameClockMs } from '../lib/gameClock';
 import { MAP_NODES, GAME_CONSTANTS, ROADS, ARMY_TIERS, POLICY_TREES, TALENTS, FACTION_OFFICES, getEraConfig } from '../../../shared/gameData';
+
+function canAffordCityUpgrade(faction: { food: number; troops: number }, city: { level: number }): boolean {
+  const cost = cityUpgradeCost(city.level);
+  return faction.food >= cost.food + troopUpkeepPerYear(faction.troops) * 0.5 && faction.troops >= cost.troops * 4;
+}
 
 function elapsedGameMonths(state: GameState): number {
   const startYear = getEraConfig(state.era).startYear;
@@ -83,14 +89,14 @@ export function getAIDevelopmentMilestoneAction(state: GameState, factionId: str
 
   if (months < 3 && development.cityUpgradesCompleted + pendingCityUpgradeIds.length < 3) {
     const targetCity = [...aiCities].filter(city => city.level < 12 && !city.isUpgrading).sort((a, b) => a.level - b.level)[0];
-    if (targetCity && faction.food >= GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD && faction.troops >= GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS) {
+    if (targetCity && canAffordCityUpgrade(faction, targetCity)) {
       return { type: 'UPGRADE_CITY', cityId: targetCity.id };
     }
   }
 
-  if (months < 3 && development.farmInvestmentsCompleted + pendingFarmInvestments < 3 && faction.food >= GAME_CONSTANTS.FARM_UPGRADE_COST) {
+  if (months < 3 && development.farmInvestmentsCompleted + pendingFarmInvestments < 3) {
     const targetFarm = [...aiFarms].filter(farm => farm.level < GAME_CONSTANTS.MAX_FARM_LEVEL && !farm.isUpgrading).sort((a, b) => a.level - b.level)[0];
-    if (targetFarm) return { type: 'UPGRADE_FARM', farmId: targetFarm.id };
+    if (targetFarm && faction.food >= farmUpgradeCost(targetFarm.level)) return { type: 'UPGRADE_FARM', farmId: targetFarm.id };
     const city = aiCities.find(candidate => {
       const existingFarmCount = aiFarms.filter(farm => farm.nodeId === candidate.nodeId).length;
       return existingFarmCount < GAME_CONSTANTS.FARMS_PER_LEVEL * candidate.level;
@@ -104,7 +110,7 @@ export function getAIDevelopmentMilestoneAction(state: GameState, factionId: str
   const upgradedOrPendingCityIds = new Set([...development.upgradedCityIds, ...pendingCityUpgradeIds]);
   if (months >= 6 && upgradedOrPendingCityIds.size < Math.ceil(aiCities.length / 2)) {
     const targetCity = [...aiCities].filter(city => city.level < 12 && !city.isUpgrading).sort((a, b) => a.level - b.level)[0];
-    if (targetCity && faction.food >= GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD && faction.troops >= GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS) {
+    if (targetCity && canAffordCityUpgrade(faction, targetCity)) {
       return { type: 'UPGRADE_CITY', cityId: targetCity.id };
     }
   }
@@ -207,8 +213,7 @@ export function getAIActions(state: GameState): GameAction[] {
       if (Math.random() < economyFocus * 0.7) {
         const sortedCities = [...aiCities].sort((a, b) => a.level - b.level);
         const target = sortedCities[0];
-        if (target && faction.food >= GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD &&
-            faction.troops >= GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS) {
+        if (target && canAffordCityUpgrade(faction, target)) {
           actions.push({
             type: 'UPGRADE_CITY',
             cityId: target.id,
@@ -234,9 +239,9 @@ export function getAIActions(state: GameState): GameAction[] {
       }
       // Upgrade farms
       const aiFarms = Object.values(state.farms).filter(f => f.factionId === factionId);
-      if (aiFarms.length > 0 && faction.food >= GAME_CONSTANTS.FARM_UPGRADE_COST) {
-        const lowestFarm = [...aiFarms].sort((a, b) => a.level - b.level)[0];
-        if (lowestFarm && Math.random() < economyFocus * 0.4) {
+      if (aiFarms.length > 0) {
+        const lowestFarm = [...aiFarms].filter((farm) => farm.level < GAME_CONSTANTS.MAX_FARM_LEVEL).sort((a, b) => a.level - b.level)[0];
+        if (lowestFarm && faction.food >= farmUpgradeCost(lowestFarm.level) + troopUpkeepPerYear(faction.troops) && Math.random() < economyFocus * 0.4) {
           actions.push({
             type: 'UPGRADE_FARM',
             farmId: lowestFarm.id,
@@ -413,7 +418,8 @@ export function getAIActions(state: GameState): GameAction[] {
         );
         if (!faction.atWarWith.includes(target.id) && !faction.allies.includes(target.id) && truceUntil <= now) {
           const powerRatio = (faction.troops + faction.food) / (target.troops + target.food + 1);
-          if (powerRatio > 1.2 && Math.random() < aggression * 0.25) {
+          const weariness = faction.warWeariness || 0;
+          if (powerRatio > 1.2 && weariness < WEARINESS.AI_NO_NEW_WAR_AT && faction.atWarWith.filter((id) => state.factions[id]).length === 0 && Math.random() < aggression * 0.25) {
             actions.push({
               type: 'START_WAR_DIPLOMACY',
               fromFaction: factionId,
@@ -433,6 +439,7 @@ export function getAIActions(state: GameState): GameAction[] {
             // 條件3：兵馬消耗超過原有一半
             if (ws.initialTroops > 0 && ws.totalTroopsLost > ws.initialTroops / 2) shouldSurrender = true;
           }
+          if ((faction.warWeariness || 0) >= WEARINESS.AI_SEEK_PEACE_AT) shouldSurrender = true;
           if (shouldSurrender) {
             actions.push({
               type: 'REQUEST_PEACE',

@@ -1779,3 +1779,4 @@
   .faction-capital span { display: none; }
 }
 .paper-home .paper-back { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.mobile-weary b { color: var(--daqi-zhu) !important; }

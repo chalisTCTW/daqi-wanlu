@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { levelForPopulation } from '../lib/economy';
 import { getEraConfig } from '../../../shared/gameData';
 import { reducer, type GameState } from './GameContext';
 
@@ -38,12 +39,13 @@ describe('Phase 48 決戰丹江時代初始化', () => {
       });
       expect(factionCities).toHaveLength(config.cities.length);
       expect(totalPopulation(state, factionId)).toBe(parseFloat(config.population.replace('萬', '')) * 10_000);
-      expect(state.cities[capitalId]).toMatchObject({ factionId, isCapital: true, level: 5 });
-      expect(factionCities.filter((city) => !city.isCapital).every((city) => city.level === 1)).toBe(true);
+      expect(state.cities[capitalId]).toMatchObject({ factionId, isCapital: true });
+      expect(state.cities[capitalId].level).toBeGreaterThanOrEqual(5);
+      expect(factionCities.every((city) => city.level === Math.max(city.isCapital ? 5 : 1, levelForPopulation(city.population)))).toBe(true);
     }
 
     expect(state.factions.qu).toMatchObject({ name: '瞿氏滇南', capital: 'D-7', ruler: '瞿杰' });
-    expect(state.cities['D-7']).toMatchObject({ name: '祁原城', factionId: 'qu', isCapital: true, level: 5 });
+    expect(state.cities['D-7']).toMatchObject({ name: '祁原城', factionId: 'qu', isCapital: true });
   });
 
   it('只讓大祁與安氏的文軍、武軍以指定最高級七萬五千人兵種編制開局', () => {

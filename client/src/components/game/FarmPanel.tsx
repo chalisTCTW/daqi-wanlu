@@ -1,3 +1,4 @@
+import { farmUpgradeCost } from '../../lib/economy';
 import { useGame } from '../../contexts/GameContext';
 import { GAME_CONSTANTS } from '../../../../shared/gameData';
 
@@ -9,7 +10,7 @@ export function FarmPanel({ farmId }: { farmId: string }) {
   const faction = state.factions[farm.factionId];
   const isPlayerFarm = farm.factionId === state.playerFactionId;
   const playerFaction = state.playerFactionId ? state.factions[state.playerFactionId] : null;
-  const canUpgrade = isPlayerFarm && playerFaction && playerFaction.food >= GAME_CONSTANTS.FARM_UPGRADE_COST;
+  const canUpgrade = isPlayerFarm && playerFaction && playerFaction.food >= farmUpgradeCost(farm.level);
 
   return (
     <div style={{
@@ -64,7 +65,7 @@ export function FarmPanel({ farmId }: { farmId: string }) {
             fontSize: 13,
           }}
         >
-          升級農田 (糧{GAME_CONSTANTS.FARM_UPGRADE_COST}) · 產出翻倍
+          升級農田 (糧{farmUpgradeCost(farm.level)}) · 產出翻倍
         </button>
       )}
     </div>

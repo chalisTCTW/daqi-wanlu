@@ -1,6 +1,7 @@
 import { useGame, SIEGE_TACTICS, DEFENSE_TACTICS } from '../../contexts/GameContext';
 import { GAME_CONSTANTS, getEraTalents, MAP_NODES, FACTION_UNITS } from '../../../../shared/gameData';
 import { formatK } from '../../lib/utils';
+import { cityLevelCapacity, cityUpgradeCost, farmUpgradeCost, foodCapacity, foodStabilityFactor, mobilizationCap, monthlyRecruitLimit, populationCapacity, stabilityFactor } from '../../lib/economy';
 import React, { useState } from 'react';
 
 // 兵種圖示
@@ -43,8 +44,8 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
     playerFaction &&
     city.level < MAX_CITY_LEVEL &&
     !city.isUpgrading &&
-    playerFaction.food >= GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD &&
-    playerFaction.troops >= GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS;
+    playerFaction.food >= cityUpgradeCost(city.level).food &&
+    playerFaction.troops >= cityUpgradeCost(city.level).troops;
 
   // 可用軍隊：未在任務中（isMoving=false 且沒有正在進行的 battle）
   const isArmyBusy = (armyId: string) => {
@@ -161,8 +162,8 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
         </div>
         <div style={{ background: '#f2e8cf', padding: 8, borderRadius: 4 }}>
           <div style={{ color: '#5a4a36', fontSize: 10 }}>每月產出</div>
-          <div style={{ color: '#7a5216', fontSize: 12 }}>+{formatK(GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION)} 糧</div>
-          <div style={{ color: '#2b241b', fontSize: 12 }}>+{formatK(GAME_CONSTANTS.CITY_BASE_TROOP_PRODUCTION * Math.pow(2, city.level - 1))} 兵</div>
+          <div style={{ color: '#7a5216', fontSize: 12 }}>+{formatK(Math.round((cityFarms.filter((farm) => !farm.isNewFarm).reduce((sum, farm) => sum + farm.production, 0) + GAME_CONSTANTS.CITY_BASE_FOOD_PRODUCTION) * foodStabilityFactor(city.stability) / 12))} 糧</div>
+          <div style={{ color: '#2b241b', fontSize: 12 }}>可徵 {formatK(Math.round(monthlyRecruitLimit(city.population, city.corveeRate ?? 15, city.stability)))} 兵</div>
         </div>
       </div>
 
@@ -496,6 +497,23 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
       )}
 
       {/* Farm management section */}
+      {isPlayerCity && (() => {
+          const farmProduction = cityFarms.filter((farm) => !farm.isNewFarm).reduce((sum, farm) => sum + farm.production, 0);
+          const levelCap = cityLevelCapacity(city.level);
+          const foodCap = foodCapacity(farmProduction);
+          const capacity = populationCapacity(city.level, farmProduction);
+          const corvee = city.corveeRate ?? 15;
+          const factor = stabilityFactor(city.stability);
+          return (
+            <div className="city-civic" style={{ marginBottom: 12, padding: 8, background: '#f2e8cf', borderRadius: 4, border: '1px solid #8a6a44', fontSize: 12, color: '#2b241b', lineHeight: 1.7 }}>
+              <div style={{ fontWeight: 'bold', marginBottom: 4 }}>民政</div>
+              <div>人口 {formatK(city.population)} / 上限 {formatK(capacity)}{city.population > capacity ? '（超載）' : ''}</div>
+              <div style={{ color: '#5a4a36', fontSize: 11 }}>城級容量 {formatK(levelCap)} · 糧食承載 {formatK(foodCap)}{foodCap < levelCap ? '（受農田限制）' : '（受城級限制）'}</div>
+              <div>穩定度 {Math.round(city.stability ?? 100)}{factor < 1 ? `（產出與成長 ×${factor.toFixed(2)}）` : ''}</div>
+              <div>傜役 {corvee}% · 可徵 {formatK(Math.round(mobilizationCap(city.population, corvee)))} · 每月最多徵 {formatK(Math.round(monthlyRecruitLimit(city.population, corvee, city.stability)))}</div>
+            </div>
+          );
+        })()}
       {isPlayerCity && (
         <div style={{ marginBottom: 12, padding: 8, background: '#f2e8cf', borderRadius: 4, border: '1px solid #4e7a45' }}>
           <div style={{ color: '#3f6b35', fontSize: 12, fontWeight: 'bold', marginBottom: 6 }}>農田管理</div>
@@ -503,25 +521,25 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
             cityFarms.map(farm => (
               <div key={farm.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', borderBottom: '1px solid #2f4a7a' }}>
                 <div style={{ fontSize: 11, color: '#7a5216' }}>
-                  農田 Lv.{farm.level} (+{farm.production}/月)
+                  農田 Lv.{farm.level}（年產 {formatK(Math.round(farm.production))}）
                 </div>
                 <button
                   onClick={() => dispatch({ type: 'UPGRADE_FARM', farmId: farm.id })}
-                  disabled={farm.isUpgrading || farm.level >= MAX_FARM_LEVEL || playerFaction!.food < GAME_CONSTANTS.FARM_UPGRADE_COST}
+                  disabled={farm.isUpgrading || farm.level >= MAX_FARM_LEVEL || playerFaction!.food < farmUpgradeCost(farm.level)}
                   style={{
                     padding: '2px 8px',
-                    background: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? '#f2e8cf' : (playerFaction!.food >= GAME_CONSTANTS.FARM_UPGRADE_COST ? '#dde6cf' : '#f2e8cf'),
+                    background: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? '#f2e8cf' : (playerFaction!.food >= farmUpgradeCost(farm.level) ? '#dde6cf' : '#f2e8cf'),
                     border: '1px solid #4e7a45',
                     borderRadius: 3,
-                    color: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? '#7d6c55' : (playerFaction!.food >= GAME_CONSTANTS.FARM_UPGRADE_COST ? '#3f6b35' : '#7d6c55'),
-                    cursor: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? 'not-allowed' : (playerFaction!.food >= GAME_CONSTANTS.FARM_UPGRADE_COST ? 'pointer' : 'not-allowed'),
+                    color: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? '#7d6c55' : (playerFaction!.food >= farmUpgradeCost(farm.level) ? '#3f6b35' : '#7d6c55'),
+                    cursor: farm.isUpgrading || farm.level >= MAX_FARM_LEVEL ? 'not-allowed' : (playerFaction!.food >= farmUpgradeCost(farm.level) ? 'pointer' : 'not-allowed'),
                     fontSize: 11,
                     fontFamily: "'EduLishu', 'Noto Serif TC', serif",
                   }}
                 >
                   {farm.isUpgrading
                     ? `${farm.buildProgress === 0 ? '建造中' : '升級中'} ${Math.round(farm.buildProgress ?? 0)}%`
-                    : farm.level >= MAX_FARM_LEVEL ? '已滿級' : `升級(糧${GAME_CONSTANTS.FARM_UPGRADE_COST})`}
+                    : farm.level >= MAX_FARM_LEVEL ? '已滿級' : `升級(糧${formatK(farmUpgradeCost(farm.level))})`}
                 </button>
               </div>
             ))
@@ -591,7 +609,7 @@ export function CityPanel({ cityId, mobile = false }: { cityId: string; mobile?:
                 fontFamily: "'EduLishu', 'Noto Serif TC', serif",
               }}
             >
-              升級城鎮 Lv.{city.level}→{city.level + 1} (糧{GAME_CONSTANTS.CITY_UPGRADE_COST_FOOD} + 兵{GAME_CONSTANTS.CITY_UPGRADE_COST_TROOPS})
+              升級城鎮 Lv.{city.level}→{city.level + 1} (糧{formatK(cityUpgradeCost(city.level).food)} + 兵{formatK(cityUpgradeCost(city.level).troops)})
             </button>
           )}
           <div style={{ fontSize: 10, color: '#5a4a36', textAlign: 'center' }}>
